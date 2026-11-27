@@ -1,0 +1,1186 @@
+{
+ "frame": 96,
+ "fps": 24,
+ "ground": 89,
+ "origin": [
+  48,
+  84
+ ],
+ "anims": {
+  "walk": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "move",
+   "anchor": "ground",
+   "desc": "Rahat, sallanan yürüyüş (2 adım döngüsü ×2)",
+   "speed": 24.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "run": {
+   "frames": 24,
+   "fps": 24,
+   "loop": true,
+   "group": "move",
+   "anchor": "ground",
+   "desc": "Koşma: öne eğik, zıplayan adımlar, yaprak geriye akar",
+   "speed": 82.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "hop": {
+   "frames": 24,
+   "fps": 24,
+   "loop": true,
+   "group": "move",
+   "anchor": "ground",
+   "desc": "Neşeli sıçrayarak ilerleme",
+   "speed": 44.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": [
+    0.3,
+    0.68
+   ],
+   "ground": 89
+  },
+  "turn": {
+   "frames": 19,
+   "fps": 24,
+   "loop": false,
+   "group": "move",
+   "anchor": "ground",
+   "desc": "Dönüş: sağdan sola (ayna ile soldan sağa)",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "face_front": {
+   "frames": 12,
+   "fps": 24,
+   "loop": false,
+   "group": "move",
+   "anchor": "ground",
+   "desc": "Yürüyüşten karşıya dönüş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "face_side": {
+   "frames": 12,
+   "fps": 24,
+   "loop": false,
+   "group": "move",
+   "anchor": "ground",
+   "desc": "Karşıdan yürüme yönüne dönüş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "skid": {
+   "frames": 14,
+   "fps": 24,
+   "loop": false,
+   "group": "move",
+   "anchor": "ground",
+   "desc": "Koşudan frenleme/kayma",
+   "speed": -1.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "jump_up": {
+   "frames": 14,
+   "fps": 24,
+   "loop": false,
+   "group": "air",
+   "anchor": "ground",
+   "desc": "Zıplama: çömelme + fırlama",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "jump_air": {
+   "frames": 12,
+   "fps": 24,
+   "loop": true,
+   "group": "air",
+   "anchor": "ground",
+   "desc": "Havada yükselme/asılı kalma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "fall": {
+   "frames": 12,
+   "fps": 24,
+   "loop": true,
+   "group": "air",
+   "anchor": "ground",
+   "desc": "Düşme: gözler iri, kollar havada, yaprak yukarı savrulur",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "glide": {
+   "frames": 36,
+   "fps": 24,
+   "loop": true,
+   "group": "air",
+   "anchor": "ground",
+   "desc": "Yaprak pervane gibi dönerek yavaş süzülme",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "land_soft": {
+   "frames": 20,
+   "fps": 24,
+   "loop": false,
+   "group": "air",
+   "anchor": "ground",
+   "desc": "Yumuşak iniş: squash, jöle gibi toparlanma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "land_hard": {
+   "frames": 43,
+   "fps": 24,
+   "loop": false,
+   "group": "air",
+   "anchor": "ground",
+   "desc": "Sert iniş: ezilme, dönen yıldızlar, sersemleme, kendine gelme",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "grab": {
+   "frames": 11,
+   "fps": 24,
+   "loop": false,
+   "group": "grab",
+   "anchor": "ground",
+   "desc": "Tutulunca: şaşırma, saptan kaldırılma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    36
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "dragged": {
+   "frames": 36,
+   "fps": 24,
+   "loop": true,
+   "group": "grab",
+   "anchor": "ground",
+   "desc": "Saptan sarkma: ayaklar sallanır",
+   "speed": 0.0,
+   "hold": [
+    46,
+    36
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "dragged_r": {
+   "frames": 29,
+   "fps": 24,
+   "loop": true,
+   "group": "grab",
+   "anchor": "ground",
+   "desc": "Sağa sürüklerken gövde geride sallanır",
+   "speed": 0.0,
+   "hold": [
+    46,
+    36
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "dragged_l": {
+   "frames": 29,
+   "fps": 24,
+   "loop": true,
+   "group": "grab",
+   "anchor": "ground",
+   "desc": "Sola sürüklerken gövde geride sallanır",
+   "speed": 0.0,
+   "hold": [
+    46,
+    36
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "dragged_resist": {
+   "frames": 14,
+   "fps": 24,
+   "loop": true,
+   "group": "grab",
+   "anchor": "ground",
+   "desc": "Uzun tutulunca: debelenme, kızgın kaşlar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    36
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "thrown": {
+   "frames": 14,
+   "fps": 24,
+   "loop": true,
+   "group": "grab",
+   "anchor": "ground",
+   "desc": "Fırlatılmış: takla atar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "sit": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "rest",
+   "anchor": "ground",
+   "desc": "Rahat oturma (nefes + göz kırpma)",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "sit_down": {
+   "frames": 17,
+   "fps": 24,
+   "loop": false,
+   "group": "rest",
+   "anchor": "ground",
+   "desc": "Oturma geçişi",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "stand_up": {
+   "frames": 17,
+   "fps": 24,
+   "loop": false,
+   "group": "rest",
+   "anchor": "ground",
+   "desc": "Ayağa kalkış",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "ledge_sit": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "rest",
+   "anchor": "ground",
+   "desc": "Pencere kenarında ayak sallayarak oturma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 85
+  },
+  "climb": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "climb",
+   "anchor": "wall",
+   "desc": "Duvara tırmanma (sağ duvar; yürüyüş döngüsü 90° döndürülmüş)",
+   "speed": 22.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "wall_x": 87,
+   "ground": 89
+  },
+  "climb_idle": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "climb",
+   "anchor": "wall",
+   "desc": "Duvarda dinlenme/etrafa bakma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "wall_x": 87,
+   "ground": 89
+  },
+  "ceil_walk": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "climb",
+   "anchor": "ceiling",
+   "desc": "Tavanda ters yürüme",
+   "speed": 22.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ceil_y": 14,
+   "ground": 89
+  },
+  "ceil_idle": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "climb",
+   "anchor": "ceiling",
+   "desc": "Tavanda ters durup etrafa bakma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ceil_y": 14,
+   "ground": 89
+  },
+  "idle": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Nefes alma, göz kırpma, yaprak sallanması, kısa bakış",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "gaze_l": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "gaze",
+   "anchor": "ground",
+   "desc": "Bakış (-1,0) — nefes fazı idle ile eş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "gaze_r": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "gaze",
+   "anchor": "ground",
+   "desc": "Bakış (1,0) — nefes fazı idle ile eş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "gaze_u": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "gaze",
+   "anchor": "ground",
+   "desc": "Bakış (0,1) — nefes fazı idle ile eş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "gaze_d": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "gaze",
+   "anchor": "ground",
+   "desc": "Bakış (0,-1) — nefes fazı idle ile eş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "gaze_ul": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "gaze",
+   "anchor": "ground",
+   "desc": "Bakış (-1,1) — nefes fazı idle ile eş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "gaze_ur": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "gaze",
+   "anchor": "ground",
+   "desc": "Bakış (1,1) — nefes fazı idle ile eş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "gaze_dl": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "gaze",
+   "anchor": "ground",
+   "desc": "Bakış (-1,-1) — nefes fazı idle ile eş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "gaze_dr": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "gaze",
+   "anchor": "ground",
+   "desc": "Bakış (1,-1) — nefes fazı idle ile eş",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": "idle",
+   "move": null,
+   "ground": 89
+  },
+  "idle_look": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Başı çevirerek etrafa bakınma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "idle_stretch": {
+   "frames": 72,
+   "fps": 24,
+   "loop": false,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Esneme: kollar yukarı, ayak ucunda yükselme",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "idle_yawn": {
+   "frames": 62,
+   "fps": 24,
+   "loop": false,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Esneyip gözleri sulanır",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "idle_hum": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Mırıldanma: notalar yükselir, yaprak ritimle sallanır",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "idle_dance": {
+   "frames": 72,
+   "fps": 24,
+   "loop": true,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Küçük dans: ritme göre zıplama ve kol sallama",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "idle_bored": {
+   "frames": 72,
+   "fps": 24,
+   "loop": false,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Sıkılma: iç çekme, göz devirme",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "idle_shake": {
+   "frames": 34,
+   "fps": 24,
+   "loop": false,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Üstünü silkeleme",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "idle_sneeze": {
+   "frames": 62,
+   "fps": 24,
+   "loop": false,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Yaprak gıdıklar, hapşırık",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "idle_sunbathe": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "idle",
+   "anchor": "ground",
+   "desc": "Güneşlenme: yaprak açılır, gözler kapalı, mutlu",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "poke": {
+   "frames": 19,
+   "fps": 24,
+   "loop": false,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "Dürtülünce ezilir, şaşırır, toparlanır",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "poke2": {
+   "frames": 24,
+   "fps": 24,
+   "loop": false,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "Tıklanınca neşeli zıplama",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "petted": {
+   "frames": 36,
+   "fps": 24,
+   "loop": true,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "Sevilince: gözler kapanır, kalpler çıkar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "happy_hover": {
+   "frames": 36,
+   "fps": 24,
+   "loop": true,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "Fare üzerindeyken mutlu minik zıplamalar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "shy": {
+   "frames": 58,
+   "fps": 24,
+   "loop": true,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "Utangaç: eller yüzde, yanaklar pembe, kaçamak bakış",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "grumpy": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "Huysuz: yanaklar şişer, buharlı surat, ayak vurma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "wave": {
+   "frames": 41,
+   "fps": 24,
+   "loop": false,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "El sallayarak selam",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "curious": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "Merak: yana eğilip fareye bakar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "alert": {
+   "frames": 17,
+   "fps": 24,
+   "loop": false,
+   "group": "react",
+   "anchor": "ground",
+   "desc": "Dikkat kesilme (ünlem, tüyler diken diken)",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "sleepy": {
+   "frames": 72,
+   "fps": 24,
+   "loop": true,
+   "group": "sleep",
+   "anchor": "ground",
+   "desc": "Uykulu: göz kapakları ağırlaşır, kafa sallanır",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "fall_asleep": {
+   "frames": 58,
+   "fps": 24,
+   "loop": false,
+   "group": "sleep",
+   "anchor": "ground",
+   "desc": "Uykuya dalma: oturur, gözler kapanır, Z’ler başlar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "sleep": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "sleep",
+   "anchor": "ground",
+   "desc": "Derin uyku: yavaş nefes, kıvrılmış yaprak, yükselen Z’ler",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "sleep_dream": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "sleep",
+   "anchor": "ground",
+   "desc": "Rüya: düşünce balonunda kalp/yıldız, hafif kıpırdanma",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "wake_up": {
+   "frames": 58,
+   "fps": 24,
+   "loop": false,
+   "group": "sleep",
+   "anchor": "ground",
+   "desc": "Uyanma: gerinme, esneme, göz ovuşturma, “günaydın”",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "thinking": {
+   "frames": 72,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Düşünüyor: gözler yukarı-yana, düşünce balonunda dalgalanan noktalar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "thinking_deep": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Derin düşünme: gözler kapalı, el çenede, yaprak yavaş döner, kıvılcımlar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "research": {
+   "frames": 72,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Araştırma: büyüteçle tarar, gözler büyüteci izler",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "search_web": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Web araması: yaprak anten gibi dikilir, sinyal dalgaları yayar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "writing": {
+   "frames": 72,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Yazıyor: belgede satırlar belirir, kol karalar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "coding": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Kod yazıyor: dizüstü ekranı, hızlı tuş vuruşları",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "working": {
+   "frames": 48,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Çalışıyor (araç kullanımı): dönen dişli, kararlı yüz",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "approval": {
+   "frames": 72,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Onay bekliyor: ✓ ve ✗ kartlarını tutar, size bakar",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "attention": {
+   "frames": 36,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Dikkat çekme: zıplar, el sallar, büyük ünlem",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "done": {
+   "frames": 72,
+   "fps": 24,
+   "loop": false,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "İş bitti: sevinç zıplaması, konfeti, ✓",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "error": {
+   "frames": 77,
+   "fps": 24,
+   "loop": false,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Hata: şok, titreme, ter damlası, “?”",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "sad": {
+   "frames": 96,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Üzgün bekleme: sarkık yaprak, buğulu gözler, damlayan gözyaşı",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "compact": {
+   "frames": 38,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Bağlam sıkıştırma: gövde pres altında sıkışıp açılır",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  },
+  "cheer": {
+   "frames": 24,
+   "fps": 24,
+   "loop": true,
+   "group": "agent",
+   "anchor": "ground",
+   "desc": "Neşe döngüsü: arka arkaya sevinç zıplamaları",
+   "speed": 0.0,
+   "hold": [
+    46,
+    42
+   ],
+   "sync": null,
+   "move": null,
+   "ground": 89
+  }
+ }
+}

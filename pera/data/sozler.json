@@ -1,0 +1,815 @@
+{
+ "work": [
+  {
+   "t": "Deneyimim, dikkatimi vermeyi kabul ettiğim şeylerden ibarettir.",
+   "a": "William James",
+   "note": "Hayatta yaşadıkların, dikkatini verdiklerinden ibarettir. Neye odaklandığın, dünyanı belirler."
+  },
+  {
+   "t": "Dikkat, bazı şeylerden çekilip diğerleriyle etkili biçimde ilgilenebilmektir.",
+   "a": "William James",
+   "note": "Odaklanmak, diğer şeyleri bilerek bir kenara bırakmaktır."
+  },
+  {
+   "t": "Stresle başa çıkmanın en güçlü silahı, bir düşünceyi ötekine tercih edebilmektir.",
+   "a": "William James",
+   "note": "Zihnini yönlendirebilmek, stresin sana etkisini azaltır. Hangi düşünceye tutunacağını sen seçersin."
+  },
+  {
+   "t": "Dikkat, ruhun en nadir ve en saf cömertliğidir.",
+   "a": "Simone Weil",
+   "note": "Birine ya da bir işe tam dikkatini vermek, verebileceğin en değerli şeylerden biridir."
+  },
+  {
+   "t": "Zihinsel alanda alçakgönüllülük, dikkat gücünden başka bir şey değildir.",
+   "a": "Simone Weil",
+   "note": "Öğrenmek için önce kendini bir kenara bırakıp konuya tam açılmak gerekir."
+  },
+  {
+   "t": "Günlerimizi nasıl geçiriyorsak, hayatımızı da öyle geçiriyoruz.",
+   "a": "Annie Dillard"
+  },
+  {
+   "t": "Hayatımız kısa değil; biz onun büyük bölümünü boşa harcıyoruz.",
+   "a": "Seneca"
+  },
+  {
+   "t": "Hangi limana gittiğini bilmeyen denizciye hiçbir rüzgâr yardım etmez.",
+   "a": "Seneca",
+   "note": "Hedefin yoksa hiçbir koşul işine yaramaz. Önce nereye gittiğini belirle."
+  },
+  {
+   "t": "Bir şeyler zor olduğu için cesaret edemiyor değiliz; cesaret etmediğimiz için zor.",
+   "a": "Seneca",
+   "note": "Zorluk çoğu zaman girişmeden önce kafamızda büyür. Başlayınca küçülür."
+  },
+  {
+   "t": "Sabah kalkmak zor geldiğinde hatırla: bir insan olarak çalışmaya uyanıyorum.",
+   "a": "Marcus Aurelius"
+  },
+  {
+   "t": "Eylemin önündeki engel eylemi ilerletir; yolun önündeki engel yol olur.",
+   "a": "Marcus Aurelius",
+   "note": "Engel işi durdurmaz; engeli aşmak işin kendisine dönüşür. Zorluk, yolun bir parçasıdır."
+  },
+  {
+   "t": "Zihnin neyle meşgulse, ruhun da onun rengini alır.",
+   "a": "Marcus Aurelius",
+   "note": "Sürekli ne düşünüyorsan karakterin ona benzer. Zihnini neyle doldurduğuna dikkat et."
+  },
+  {
+   "t": "Önce kim olmak istediğini kendine söyle; sonra yapman gerekeni yap.",
+   "a": "Epiktetos",
+   "note": "Önce hedefini netleştir; günlük işlerin ona göre kendiliğinden şekillenir."
+  },
+  {
+   "t": "Bizi rahatsız eden olaylar değil, onlar hakkındaki yargılarımızdır.",
+   "a": "Epiktetos",
+   "note": "Seni yoran şey çoğu zaman olayın kendisi değil, ona yüklediğin anlamdır."
+  },
+  {
+   "t": "Büyük işler güçle değil, sebatla yapılır.",
+   "a": "Samuel Johnson"
+  },
+  {
+   "t": "Gözlem alanında rastlantı, yalnızca hazırlıklı zihinlere yardım eder.",
+   "a": "Louis Pasteur",
+   "note": "Şans ancak hazırlanmış bir zihin için fırsata dönüşür. Şansı yakalayan, ona önceden hazırlananlar."
+  },
+  {
+   "t": "Hayatında düzenli ve ölçülü ol ki işinde sert ve özgün olabilesin.",
+   "a": "Gustave Flaubert",
+   "note": "Günlük düzenin sade olsun ki yaratıcı enerjin işine kalsın."
+  },
+  {
+   "t": "Acı kaçınılmazdır; ıstırap ise isteğe bağlıdır.",
+   "a": "Haruki Murakami",
+   "note": "Zorluk hayatın parçası ve acı verir. Ona nasıl tepki verdiğin ise senin elinde."
+  },
+  {
+   "t": "Bin günlük çalışmayı demiri dövmek, on bin günlük çalışmayı onu arıtmak say.",
+   "a": "Miyamoto Musashi, Beş Halka Kitabı",
+   "note": "Demir önce dövülerek şekil alır, sonra arıtılarak keskinleşir. Temel bin günde atılır; gerçek ustalık ise on bin günlük sabırlı tekrarla cilalanır.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "千日の稽古をもって鍛とし、万日の稽古をもって錬とす",
+    "roman": "sennichi no keiko o motte tan to shi, mannichi no keiko o motte ren to su",
+    "read": "sen-ni-çi no ke-i-ko o mot-te tan to şi, man-ni-çi no ke-i-ko o mot-te ren to su"
+   }
+  },
+  {
+   "t": "Başlangıçtaki niyetini asla unutma.",
+   "a": "Zeami Motokiyo",
+   "note": "Ustalar bile her işe ilk günkü acemi merakıyla dönmeli. Öğrenen gibi başlamak, gelişmenin yolunu açık tutar.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "初心忘るべからず",
+    "roman": "shoshin wasuru bekarazu",
+    "read": "şo-şin va-su-ru be-ka-ra-zu"
+   }
+  },
+  {
+   "t": "Yedi kez düş, sekiz kez kalk.",
+   "a": "Japon atasözü",
+   "note": "Düşmek başarısızlık değil. Önemli olan her düşüşten sonra bir kez daha kalkmak; kalkış sayısı hep düşüşten bir fazla olmalı.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "七転び八起き",
+    "roman": "nanakorobi yaoki",
+    "read": "na-na-ko-ro-bi ya-o-ki"
+   }
+  },
+  {
+   "t": "Süreklilik güçtür.",
+   "a": "Japon atasözü",
+   "note": "Büyük bir hamleden çok, her gün tekrarlanan küçük çaba sonuç getirir.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "継続は力なり",
+    "roman": "keizoku wa chikara nari",
+    "read": "ke-i-zo-ku va çi-ka-ra na-ri"
+   }
+  },
+  {
+   "t": "Toz bile birikirse dağ olur.",
+   "a": "Japon atasözü",
+   "note": "Küçük çabalar önemsiz görünür, ama her gün üst üste eklenince dağ kadar büyür.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "塵も積もれば山となる",
+    "roman": "chiri mo tsumoreba yama to naru",
+    "read": "çi-ri mo tsu-mo-re-ba ya-ma to na-ru"
+   }
+  },
+  {
+   "t": "Acelen varsa dolaşarak git.",
+   "a": "Japon atasözü",
+   "note": "Kestirme yol seni geciktirebilir. Bilinen, sağlam yoldan gitmek çoğu zaman daha çabuk vardırır; telaş değil düzen kazandırır.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "急がば回れ",
+    "roman": "isogaba maware",
+    "read": "i-so-ga-ba ma-va-re"
+   }
+  },
+  {
+   "t": "Taşın üstünde üç yıl otursan, taş bile ısınır.",
+   "a": "Japon atasözü",
+   "note": "Soğuk taşın üstünde bile yıllarca sabırla oturursan taş ısınır. Sabır, en inatçı işi bile yola getirir.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "石の上にも三年",
+    "roman": "ishi no ue ni mo sannen",
+    "read": "i-şi no u-e ni mo san-nen"
+   }
+  },
+  {
+   "t": "Zaman ok gibi akar.",
+   "a": "Japon atasözü",
+   "note": "Atılan ok geri dönmez, geçen zaman da. Bugünü hesaba katarak yaşamayı hatırlatır.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "光陰矢の如し",
+    "roman": "kōin ya no gotoshi",
+    "read": "ko-in ya no go-to-şi"
+   }
+  },
+  {
+   "t": "Bin millik yol, ilk adımla başlar.",
+   "a": "Lao Tzu",
+   "note": "İş ne kadar büyük olursa olsun, ilk adım atılmadan yol alınmaz. Başlamak, yolun en önemli parçasıdır.",
+   "orig": {
+    "lang": "Çince",
+    "text": "千里之行，始于足下",
+    "roman": "qiān lǐ zhī xíng, shǐ yú zú xià",
+    "read": "çien li cı şing, şı yü cu şia"
+   }
+  },
+  {
+   "t": "Yavaş olmaktan değil, durmaktan korkmalı.",
+   "a": "Çin atasözü",
+   "note": "Yavaş da olsan hareket ettiğin sürece ilerlersin. Asıl kayıp, durup bırakmaktır.",
+   "orig": {
+    "lang": "Çince",
+    "text": "不怕慢，就怕站",
+    "roman": "bù pà màn, jiù pà zhàn",
+    "read": "bu pa man, çiu pa can"
+   }
+  },
+  {
+   "t": "Üç kişi yürürse, içlerinde mutlaka benim öğretmenim vardır.",
+   "a": "Konfüçyüs",
+   "note": "Herkesten öğrenecek bir şey var: iyilerinden örnek al, kusurlarından ders çıkar.",
+   "orig": {
+    "lang": "Çince",
+    "text": "三人行，必有我师焉",
+    "roman": "sān rén xíng, bì yǒu wǒ shī yān",
+    "read": "san ren şing, bi yo-u vo şı yen"
+   }
+  },
+  {
+   "t": "Düşünmeden öğrenen şaşırır; öğrenmeden düşünen tehlikeye düşer.",
+   "a": "Konfüçyüs",
+   "note": "Anlamadan ezberlemek de, bilgisiz kafa yormak da yetmez. Öğrenmek ve düşünmek birlikte yürümeli.",
+   "orig": {
+    "lang": "Çince",
+    "text": "学而不思则罔，思而不学则殆",
+    "roman": "xué ér bù sī zé wǎng, sī ér bù xué zé dài",
+    "read": "şüe er bu sı ze vang, sı er bu şüe ze tay"
+   }
+  },
+  {
+   "t": "Acele edersen amaca varamazsın.",
+   "a": "Konfüçyüs",
+   "note": "Hızlı sonuç peşinde koşarken temel atlanır ve iş yarım kalır. Sağlam sonuç sabır ister.",
+   "orig": {
+    "lang": "Çince",
+    "text": "欲速则不达",
+    "roman": "yù sù zé bù dá",
+    "read": "yü su ze bu ta"
+   }
+  },
+  {
+   "t": "İşini iyi yapmak isteyen, önce aletlerini bilemelidir.",
+   "a": "Konfüçyüs",
+   "note": "Hazırlık işin bir parçası: düzenli masa, net plan, iyi araç işi baştan kolaylaştırır.",
+   "orig": {
+    "lang": "Çince",
+    "text": "工欲善其事，必先利其器",
+    "roman": "gōng yù shàn qí shì, bì xiān lì qí qì",
+    "read": "kong yü şan çi şı, bi şien li çi çi"
+   }
+  },
+  {
+   "t": "Gençken çabalamayan, yaşlanınca boşuna hayıflanır.",
+   "a": "Çin atasözü",
+   "note": "Zamanında emek vermeyenin pişmanlığı geç gelir. Bugünün emeği, yarının rahatlığıdır.",
+   "orig": {
+    "lang": "Çince",
+    "text": "少壮不努力，老大徒伤悲",
+    "roman": "shào zhuàng bù nǔ lì, lǎo dà tú shāng bēi",
+    "read": "şao cuang bu nu li, lao ta tu şang bey"
+   }
+  },
+  {
+   "t": "Demir çubuk bile bile iğne olur.",
+   "a": "Çin atasözü",
+   "note": "Anlatıya göre ozan Li Bai, bir kadının demir çubuğu iğne olana dek bilediğini görünce çalışmaya döner. İnatçı emek en imkânsız işi bile başarır.",
+   "orig": {
+    "lang": "Çince",
+    "text": "铁杵磨成针",
+    "roman": "tiě chǔ mó chéng zhēn",
+    "read": "tie çu mo çeng cın"
+   }
+  },
+  {
+   "t": "Kuyu kazacaksan, tek bir kuyu kaz.",
+   "a": "Kore atasözü",
+   "note": "Her yerde azar azar kazan su bulamaz; tek yere odaklanan derine iner. Dağınık çabadan çok, odak sonuç verir.",
+   "orig": {
+    "lang": "Korece",
+    "text": "우물을 파도 한 우물을 파라",
+    "roman": "umureul pado han umureul para",
+    "read": "u-mu-rıl pa-do han u-mu-rıl pa-ra"
+   }
+  },
+  {
+   "t": "Kaplan seni kapsa bile aklını toplarsan hayatta kalırsın.",
+   "a": "Kore atasözü",
+   "note": "En tehlikeli anda panik değil, soğukkanlılık kurtarır. Sakin kalan çıkış yolunu görür.",
+   "orig": {
+    "lang": "Korece",
+    "text": "호랑이에게 물려가도 정신만 차리면 산다",
+    "roman": "horangiege mullyeogado jeongsinman charimyeon sanda",
+    "read": "ho-ran-i-e-ge mul-lyo-ga-do con-şin-man ça-ri-myon san-da"
+   }
+  },
+  {
+   "t": "Gök çökse bile çıkacak bir delik bulunur.",
+   "a": "Kore atasözü",
+   "note": "Her şey bitti sandığın anda bile bir çıkış vardır. Umudu kesme, yolu aramaya devam et.",
+   "orig": {
+    "lang": "Korece",
+    "text": "하늘이 무너져도 솟아날 구멍이 있다",
+    "roman": "haneuri muneojyeodo sosanal gumeongi itda",
+    "read": "ha-nı-ri mu-no-cyo-do so-sa-nal ku-mon-gi it-ta"
+   }
+  },
+  {
+   "t": "Başlamak, işin yarısıdır.",
+   "a": "Kore atasözü",
+   "orig": {
+    "lang": "Korece",
+    "text": "시작이 반이다",
+    "roman": "sijagi banida",
+    "read": "şi-ca-gi pa-ni-da"
+   }
+  },
+  {
+   "t": "Zorluğun sonunda sevinç gelir.",
+   "a": "Kore atasözü",
+   "orig": {
+    "lang": "Korece",
+    "text": "고생 끝에 낙이 온다",
+    "roman": "gosaeng kkeute nagi onda",
+    "read": "ko-sen kı-te na-gi on-da"
+   }
+  },
+  {
+   "t": "Türk milleti için gece uyumadım, gündüz oturmadım.",
+   "a": "Bilge Kağan, Orhun Yazıtları",
+   "note": "Bilge Kağan, halkı için dinlenmeden çalıştığını söyler. Sorumluluk duygusunun en eski anlatımlarından biri."
+  },
+  {
+   "t": "Bin ölç, bir biç.",
+   "a": "Türk atasözü",
+   "note": "Kumaş bir kez kesilince geri alınmaz. Kesmeden önce çok düşün ve planla."
+  },
+  {
+   "t": "Kervan yolda düzülür.",
+   "a": "Türk atasözü",
+   "note": "Her şey tam hazır olana kadar bekleme. Eksikler, yola çıktıktan sonra tamamlanır."
+  },
+  {
+   "t": "İşleyen demir pas tutmaz.",
+   "a": "Türk atasözü",
+   "note": "Kullanılan demir parlak kalır. Çalışan zihin ve beceri de körelmez."
+  },
+  {
+   "t": "Dağlar bile hazıra dayanmaz.",
+   "a": "Türk atasözü",
+   "note": "Emeksiz yenen hazır mal, dağ kadar olsa da tükenir. Kalıcı olan, emekle kazanılandır."
+  },
+  {
+   "t": "Su akar, yolunu bulur.",
+   "a": "Türk atasözü",
+   "note": "Engel karşısında su durmaz, yön değiştirir. Sen de vazgeçme, yolunu bul."
+  },
+  {
+   "t": "Güçlü kol bir kişiyi yener, bilgili insan bin kişiyi.",
+   "a": "Kazak atasözü",
+   "note": "Kuvvetin sınırı var, bilginin yok. Bilgi, gücü kat kat artırır."
+  },
+  {
+   "t": "Emeğin sonu bereket.",
+   "a": "Kazak atasözü"
+  },
+  {
+   "t": "Azar azar, kap dolar.",
+   "a": "Svahili atasözü",
+   "note": "Damla damla bile olsa durmadan dolan kap bir gün taşar. Küçük ama sürekli çaba işe yarar."
+  },
+  {
+   "t": "Çalışan bulur.",
+   "a": "Arap atasözü"
+  },
+  {
+   "t": "Şimdi değilse, ne zaman?",
+   "a": "Hillel, Pirkei Avot",
+   "note": "Kendi işini kimse senin yerine yapmaz. Harekete geçmenin zamanı, ertelemeden, şimdi."
+  },
+  {
+   "t": "İşi bitirmek sana düşmez; ama ondan vazgeçmekte de özgür değilsin.",
+   "a": "Rabbi Tarfon, Pirkei Avot",
+   "note": "Büyük işi tek başına bitirmek zorunda değilsin, ama payına düşeni bırakmak da hakkın değil."
+  },
+  {
+   "t": "Eğitimde zor olan, savaşta kolay olur.",
+   "a": "Aleksandr Suvorov",
+   "note": "Hazırlıkta çok terleyen, asıl sınavda daha az zorlanır."
+  },
+  {
+   "t": "İşler çabayla görülür, dileklerle değil.",
+   "a": "Hitopadeşa",
+   "note": "Dilemek tek başına işi yürütmez. İstediğin şey için harekete geçmen gerekir."
+  },
+  {
+   "t": "Yavaş acele et.",
+   "a": "Augustus",
+   "note": "Hızlı davran ama telaş etme: kararlılıkla ve dikkatle ilerle. Roma imparatoru Augustus'un ilke edindiği bir söz."
+  },
+  {
+   "t": "Yavaş gidenle uzağa gidilir.",
+   "a": "Portekiz atasözü",
+   "note": "Dengeli bir tempoyla yürüyenin nefesi kesilmez, uzun yolu o bitirir."
+  },
+  {
+   "t": "Bin li’lik yol da bir adımla başlar.",
+   "a": "Kore atasözü",
+   "orig": {
+    "lang": "Korece",
+    "text": "천 리 길도 한 걸음부터",
+    "roman": "cheon ri gildo han georeumbuteo",
+    "read": "çon ri kil-do han ko-rım-bu-to"
+   }
+  },
+  {
+   "t": "Toz biriktirip dağ olur.",
+   "a": "Kore atasözü",
+   "note": "Küçük birikimler büyük sonuç verir.",
+   "orig": {
+    "lang": "Korece",
+    "text": "티끌 모아 태산",
+    "roman": "tikkeul moa taesan",
+    "read": "tik-kıl mo-a te-san"
+   }
+  },
+  {
+   "t": "Acelen ne kadar çoksa, dolaşarak git.",
+   "a": "Kore atasözü",
+   "note": "Telaş yerine düzenli yoldan gitmek daha çabuk varır.",
+   "orig": {
+    "lang": "Korece",
+    "text": "급할수록 돌아가라",
+    "roman": "geuphalsurok doragara",
+    "read": "kı-pal-su-rok to-ra-ga-ra"
+   }
+  },
+  {
+   "t": "Öküz boynuzunu bile ateş sıcakken çıkar.",
+   "a": "Kore atasözü",
+   "note": "İşi ısınmışken, hevesin varken bitir.",
+   "orig": {
+    "lang": "Korece",
+    "text": "쇠뿔도 단김에 빼라",
+    "roman": "soeppuldo dangime ppaera",
+    "read": "swe-pul-do tan-gi-me pe-ra"
+   }
+  },
+  {
+   "t": "Damlayan su taş basamağı deler.",
+   "a": "Kore atasözü",
+   "note": "Sürekli küçük çaba en sert engeli aşar.",
+   "orig": {
+    "lang": "Korece",
+    "text": "낙숫물이 댓돌을 뚫는다",
+    "roman": "naksunmuri daetdoreul ttulneunda",
+    "read": "nak-sun-mu-ri tet-to-rıl tul-nın-da"
+   }
+  },
+  {
+   "t": "Emekle yapılan kule yıkılır mı?",
+   "a": "Kore atasözü",
+   "note": "Emek verilen iş boşa gitmez.",
+   "orig": {
+    "lang": "Korece",
+    "text": "공든 탑이 무너지랴",
+    "roman": "gongdeun tabi muneojirya",
+    "read": "kong-dın ta-bi mu-no-ci-rya"
+   }
+  },
+  {
+   "t": "On baltada devrilmeyen ağaç yoktur.",
+   "a": "Kore atasözü",
+   "note": "İnatla devam edersen sonunda olur.",
+   "orig": {
+    "lang": "Korece",
+    "text": "열 번 찍어 안 넘어가는 나무 없다",
+    "roman": "yeol beon jjigeo an neomeoganeun namu eopda",
+    "read": "yol pon çi-go an nö-mo-ga-nın na-mu op-ta"
+   }
+  },
+  {
+   "t": "Taş köprüyü bile vurup sınayarak geç.",
+   "a": "Kore atasözü",
+   "note": "Bildiğin işi de bir kez daha kontrol et.",
+   "orig": {
+    "lang": "Korece",
+    "text": "돌다리도 두들겨 보고 건너라",
+    "roman": "doldarido dudeulgyeo bogo geonneora",
+    "read": "tol-ta-ri-do tu-dıl-gyo po-go kon-no-ra"
+   }
+  },
+  {
+   "t": "Üç yaşındaki alışkanlık seksene kadar gider.",
+   "a": "Kore atasözü",
+   "note": "Alışkanlıklar kalıcıdır; iyisini erken edin.",
+   "orig": {
+    "lang": "Korece",
+    "text": "세 살 버릇 여든까지 간다",
+    "roman": "se sal beoreut yeodeunkkaji ganda",
+    "read": "se sal po-rıt yo-dın-ka-ci kan-da"
+   }
+  },
+  {
+   "t": "Bildiğin yolu bile sorarak git.",
+   "a": "Kore atasözü",
+   "note": "Emin olsan da bir kez daha doğrula.",
+   "orig": {
+    "lang": "Korece",
+    "text": "아는 길도 물어 가라",
+    "roman": "aneun gildo mureo gara",
+    "read": "a-nın kil-do mu-ro ka-ra"
+   }
+  },
+  {
+   "t": "İnce yağmurda elbisenin ıslandığını fark etmezsin.",
+   "a": "Kore atasözü",
+   "note": "Küçük şeyler fark edilmeden birikir; iyi alışkanlıklar da, kötüleri de.",
+   "orig": {
+    "lang": "Korece",
+    "text": "가랑비에 옷 젖는 줄 모른다",
+    "roman": "garangbie ot jeonneun jul moreunda",
+    "read": "ka-ran-bi-e ot çon-nın cul mo-rın-da"
+   }
+  },
+  {
+   "t": "Kaplanın inine girmeden kaplan yakalanmaz.",
+   "a": "Kore atasözü",
+   "note": "Büyük sonuç için riske girmek gerekir.",
+   "orig": {
+    "lang": "Korece",
+    "text": "호랑이 굴에 들어가야 호랑이를 잡는다",
+    "roman": "horangi gure deureogaya horangireul jabneunda",
+    "read": "ho-ran-i ku-re tı-ro-ga-ya ho-ran-i-rıl cap-nın-da"
+   }
+  },
+  {
+   "t": "Yağmurdan sonra toprak sertleşir.",
+   "a": "Kore atasözü",
+   "note": "Zorluklar seni sağlamlaştırır.",
+   "orig": {
+    "lang": "Korece",
+    "text": "비 온 뒤에 땅이 굳어진다",
+    "roman": "bi on dwie ttangi gudeojinda",
+    "read": "pi on twi-e tan-gi ku-do-cin-da"
+   }
+  },
+  {
+   "t": "Çok kaptan olursa gemi dağa gider.",
+   "a": "Kore atasözü",
+   "note": "Odak tek yöne verilmezse iş yolundan çıkar.",
+   "orig": {
+    "lang": "Korece",
+    "text": "사공이 많으면 배가 산으로 간다",
+    "roman": "sagongi manheumyeon baega saneuro ganda",
+    "read": "sa-kong-i man-hı-myon pe-ga sa-nı-ro kan-da"
+   }
+  },
+  {
+   "t": "Sevdiğin şeyde ustalaşırsın.",
+   "a": "Japon atasözü",
+   "note": "İstek, çalışmayı kolaylaştırır.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "好きこそ物の上手なれ",
+    "roman": "suki koso mono no jōzu nare",
+    "read": "su-ki ko-so mo-no no co-zu na-re"
+   }
+  },
+  {
+   "t": "Öğrenmekten çok alış.",
+   "a": "Japon atasözü",
+   "note": "Pratik, teoriden çabuk öğretir.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "習うより慣れよ",
+    "roman": "narau yori nareyo",
+    "read": "na-ra-u yo-ri na-re-yo"
+   }
+  },
+  {
+   "t": "Başarısızlık başarının kökü.",
+   "a": "Japon atasözü",
+   "note": "Hata, bir sonraki denemenin eğitimidir.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "失敗は成功のもと",
+    "roman": "shippai wa seikō no moto",
+    "read": "şip-pa-i va se-i-ko no mo-to"
+   }
+  },
+  {
+   "t": "İki tavşanın peşinden koşan, birini bile yakalayamaz.",
+   "a": "Japon atasözü",
+   "note": "Aynı anda iki işi kovalamak ikisini de kaçırır.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "二兎を追う者は一兎をも得ず",
+    "roman": "nito o ou mono wa itto o mo ezu",
+    "read": "ni-to o o-u mo-no va it-to o mo e-zu"
+   }
+  },
+  {
+   "t": "Acele eden işi bozar.",
+   "a": "Japon atasözü",
+   "orig": {
+    "lang": "Japonca",
+    "text": "急いては事を仕損じる",
+    "roman": "isoide wa koto o shisonjiru",
+    "read": "i-so-i-de va ko-to o şi-son-ci-ru"
+   }
+  },
+  {
+   "t": "Yapmaya karar verdiğin gün, hayırlı gündür.",
+   "a": "Japon atasözü",
+   "note": "Uygun zamanı bekleme; şimdi başla.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "思い立ったが吉日",
+    "roman": "omoitatta ga kichijitsu",
+    "read": "o-mo-i-tat-ta ga ki-çi-ci-tsu"
+   }
+  },
+  {
+   "t": "Ekilmeyen tohum yeşermez.",
+   "a": "Japon atasözü",
+   "note": "Emek vermeden sonuç beklenmez.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "蒔かぬ種は生えぬ",
+    "roman": "makanu tane wa haenu",
+    "read": "ma-ka-nu ta-ne va ha-e-nu"
+   }
+  },
+  {
+   "t": "Hazırlığın varsa tasan yok.",
+   "a": "Japon atasözü",
+   "orig": {
+    "lang": "Japonca",
+    "text": "備えあれば憂いなし",
+    "roman": "sonae areba urei nashi",
+    "read": "so-na-e a-re-ba u-re-i na-şi"
+   }
+  },
+  {
+   "t": "Yaparsan olur.",
+   "a": "Uesugi Yōzan",
+   "note": "Samuray lordu Uesugi Yōzan’a atfedilir: istemekle değil, girişmekle olur.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "為せば成る",
+    "roman": "naseba naru",
+    "read": "na-se-ba na-ru"
+   }
+  },
+  {
+   "t": "Yağmur yağınca toprak sertleşir.",
+   "a": "Japon atasözü",
+   "note": "Zor dönemden sonra sağlam bir zemin oluşur.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "雨降って地固まる",
+    "roman": "ame futte ji katamaru",
+    "read": "a-me fut-te ci ka-ta-ma-ru"
+   }
+  },
+  {
+   "t": "İradesi olanın işi sonunda olur.",
+   "a": "Çin atasözü",
+   "orig": {
+    "lang": "Çince",
+    "text": "有志者事竟成",
+    "roman": "yǒu zhì zhě shì jìng chéng",
+    "read": "yo-u cı çe şı cing çeng"
+   }
+  },
+  {
+   "t": "Emek, özenle çalışanı boşa çıkarmaz.",
+   "a": "Çin atasözü",
+   "orig": {
+    "lang": "Çince",
+    "text": "功夫不负有心人",
+    "roman": "gōngfu bù fù yǒuxīn rén",
+    "read": "kung-fu bu fu yo-u şin ren"
+   }
+  },
+  {
+   "t": "Su damlası taşı deler.",
+   "a": "Çin atasözü",
+   "orig": {
+    "lang": "Çince",
+    "text": "水滴石穿",
+    "roman": "shuǐ dī shí chuān",
+    "read": "şuey ti şı çuan"
+   }
+  },
+  {
+   "t": "Yugong dağı yerinden oynattı.",
+   "a": "Çin atasözü, Liezi",
+   "note": "Yaşlı Yugong, evinin önündeki dağı her gün biraz taşıyarak kaldırmaya karar verir: nesiller sürse de yılmayan azmin hikâyesi.",
+   "orig": {
+    "lang": "Çince",
+    "text": "愚公移山",
+    "roman": "yúgōng yí shān",
+    "read": "yü-kong yi şan"
+   }
+  },
+  {
+   "t": "Beceriksiz kuş önce uçar.",
+   "a": "Çin atasözü",
+   "note": "Yeteneğin azsa erken başla, çok çalış.",
+   "orig": {
+    "lang": "Çince",
+    "text": "笨鸟先飞",
+    "roman": "bèn niǎo xiān fēi",
+    "read": "pın niao şien fey"
+   }
+  },
+  {
+   "t": "Yarım adımları biriktirmezsen, bin li’ye varamazsın.",
+   "a": "Xunzi",
+   "orig": {
+    "lang": "Çince",
+    "text": "不积跬步，无以至千里",
+    "roman": "bù jī kuǐ bù, wú yǐ zhì qiān lǐ",
+    "read": "bu ci kuey bu, u yi cı çien li"
+   }
+  },
+  {
+   "t": "Bırakmadan oyarsan, metali ve taşı bile işlersin.",
+   "a": "Xunzi",
+   "orig": {
+    "lang": "Çince",
+    "text": "锲而不舍，金石可镂",
+    "roman": "qiè ér bù shě, jīnshí kě lòu",
+    "read": "çie er bu şö, cin-şı kö lou"
+   }
+  },
+  {
+   "t": "Ustalık çalışkanlıkla gelir, oyalanmakla bozulur.",
+   "a": "Han Yu",
+   "orig": {
+    "lang": "Çince",
+    "text": "业精于勤，荒于嬉",
+    "roman": "yè jīng yú qín, huāng yú xī",
+    "read": "ye cing yü çin, huang yü şi"
+   }
+  },
+  {
+   "t": "Başarısızlık başarının annesidir.",
+   "a": "Çin atasözü",
+   "orig": {
+    "lang": "Çince",
+    "text": "失败是成功之母",
+    "roman": "shībài shì chénggōng zhī mǔ",
+    "read": "şı-pay şı çeng-kong cı mu"
+   }
+  },
+  {
+   "t": "Dünyada zor iş yoktur; azimli insandan korkar.",
+   "a": "Çin atasözü",
+   "orig": {
+    "lang": "Çince",
+    "text": "世上无难事，只怕有心人",
+    "roman": "shìshàng wú nán shì, zhǐ pà yǒuxīn rén",
+    "read": "şı-şang u nan şı, cı pa yo-u şin ren"
+   }
+  }
+ ],
+ "rest": [
+  {
+   "t": "Zihin dinlendirilmelidir; dinlenmiş zihin daha keskin ve daha canlı kalkar.",
+   "a": "Seneca"
+  },
+  {
+   "t": "Dinlen; dinlenmiş tarla gür ürün verir.",
+   "a": "Ovidius",
+   "note": "Toprağı bir süre ekmeyip dinlendiren, sonraki ürünü bol alır. Zihin de öyle."
+  },
+  {
+   "t": "Çamurlu su, kendi haline bırakılırsa durulur.",
+   "a": "Lao Tzu",
+   "note": "Bulanık zihni zorlama. Sakin bekleyince çamur çöker, düşünce berraklaşır."
+  },
+  {
+   "t": "Neredeyse her şey, birkaç dakika fişi çekilince yeniden çalışır. Sen de dahil.",
+   "a": "Anne Lamott"
+  },
+  {
+   "t": "Uzağa bak, bir bardak su iç, omuzlarını bırak.",
+   "a": ""
+  },
+  {
+   "t": "Ayağa kalk, biraz yürü. Telefona değil, pencereye bak.",
+   "a": ""
+  },
+  {
+   "t": "Baltayı bilemek, odun kesmeyi geciktirmez.",
+   "a": "Çin atasözü",
+   "note": "Dinlenmek ya da hazırlanmak zaman kaybı değil. Bilenmiş balta işi hızlandırır.",
+   "orig": {
+    "lang": "Çince",
+    "text": "磨刀不误砍柴工",
+    "roman": "mó dāo bù wù kǎn chái gōng",
+    "read": "mo tao bu u kan çay kong"
+   }
+  },
+  {
+   "t": "Acıktığımda yerim, yorulunca uyurum.",
+   "a": "Linji, Zen öğretmeni",
+   "note": "Zen'de sadelik: doğal olanı yap, kendini zorlama, anı olduğu gibi yaşa."
+  },
+  {
+   "t": "Kar altında söğüt dalı kırılmaz.",
+   "a": "Japon atasözü",
+   "note": "Sert dal karın ağırlığıyla kırılır; esneyen söğüt eğilip kurtulur. Esnek olmak da bir dayanıklılıktır.",
+   "orig": {
+    "lang": "Japonca",
+    "text": "柳に雪折れなし",
+    "roman": "yanagi ni yuki ore nashi",
+    "read": "ya-na-gi ni yu-ki o-re na-şi"
+   }
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+# Pera 4.14.0 — test raporu
+
+Geliştirme ortamında (Linux, Python 3.12, PySide6-Essentials) doğrulananlar:
+- 456 birim testi geçti (4.13.0'da 362). Yeni: köşe/mesafe geometrisi (gidiş-dönüş, en yakın köşe, taşmama, çözünürlük/görev çubuğu/ölçek/monitör değişimi, rastgele taşmama taraması), bildirim dizilimi (1–5 kart, alt/üst köşe, Pear rezervi, sıkışma/kapanma), Pear yüzeyi ve takip kuralı, gösterme/gizleme kuralları, nefes ve nabız, söz verisi (89/9/75/57, 19×3 dil, CJK bozulmamış, aktarma aracı yeniden üretilebilir), söz kuyruğu, aklıma takılanlar (50 sınırı, 90 karakter, göreve çevirme, dışa aktarmada yok), şema 7 geçişi + yedek, `corner` ayar doğrulaması, ses (WAV biçimi, 528 Hz, zarf), ses akışı koşulları, `CornerWindow` (gerçek PySide6 ekransız: süre FocusManager'dan, tam ekran/gece kartı/kapalıyken gizli, sürükle-yapış, monitör kaybolunca birincil monitör, aklıma takılan silme, pencere bayrakları), paketleme dosyaları, önceki tüm özellikler.
+- Gerçek Qt ile ekransız duman testi geçti; Odak Köşesi'nin dokuz durumu, Odak sayfası, Ayarlar ve Günlük ekran görüntüleriyle kontrol edildi (`build/smoke/*-corner-*.png`).
+- Gizlilik ve kapatma güvenliği testleri geçti.
+
+Windows'ta henüz doğrulanmadı: köşede açılma ve her şeyin üstünde kalma, sürükle-yapış, tam ekranda gizlenme, ikinci monitör ve farklı ekran ölçeği (karışık ölçekli çoklu monitör dahil), görev çubuğu değişince konum, Anton yazı tipinin paketten yüklenmesi (`dist\Pera\assets\fonts`), `winsound` ile bitiş sesi, Korece/Japonca/Çince yazı tiplerinin görünümü, "Orijinali gör" penceresi, Windows'un kendi bildirimiyle çakışma, `Ctrl+Alt+P`, Inno kurulumu ve "Pera'yı kaldır", gerçek 60 saniyelik kapanış testi, kayıt defteri kopyaları, Görev Zamanlayıcı görevi, otomatik başlatma.
