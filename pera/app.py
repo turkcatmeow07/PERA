@@ -265,7 +265,8 @@ class Controller(QObject):
                 self.settings.update("web", token=secrets.token_hex(16))
                 self.settings.save()
                 cfg = self.settings.get("web")
-            bridge = WebBridge(cfg["port"], cfg["token"], lambda cat: self.web.push(cat, int(time.time())))
+            bridge = WebBridge(cfg["port"], cfg["token"], lambda cat: self.web.push(cat, int(time.time())),
+                               lambda ev: self.web.push_event(ev, int(time.time())))
             if bridge.start():
                 self._web_bridge = bridge
             else:
@@ -284,7 +285,12 @@ class Controller(QObject):
     def web_today_text(self) -> str:
         day = self.trusted.now().date().isoformat()
         secs = self.web.today(day)
-        return webcat.summary_text(secs, include_adult=self.web.adult_enabled)
+        text = webcat.summary_text(secs, include_adult=self.web.adult_enabled)
+        if self.web.adult_enabled:
+            extra = webcat.adult_events_text(self.web.events["redirect"], self.web.events["proceed"])
+            if extra:
+                text = (text + "; " if text else "") + extra
+        return text
 
     def friend_values(self) -> dict:
         """Kartta paylaşılacak sayılar (yalnızca seçilenler)."""

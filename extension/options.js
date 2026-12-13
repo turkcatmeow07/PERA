@@ -1,10 +1,12 @@
 const $ = (id) => document.getElementById(id);
 const clean = (text) => text.split(/\r?\n/).map((l) => l.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")).filter(Boolean);
-chrome.storage.local.get(["port", "token", "adult"]).then((c) => {
+chrome.storage.local.get(["port", "token", "adult", "adultAction", "adultTone", "waitSec"]).then((c) => {
+  $("action").value = c.adultAction || "off"; $("tone").value = c.adultTone || "calm"; $("wait").value = c.waitSec || 15;
   $("port").value = c.port || 47831; $("token").value = c.token || ""; $("adult").value = (c.adult || []).join("\n");
 });
 $("save").onclick = async () => {
-  await chrome.storage.local.set({ port: parseInt($("port").value, 10) || 47831, token: $("token").value.trim(), adult: clean($("adult").value) });
+  await chrome.storage.local.set({ port: parseInt($("port").value, 10) || 47831, token: $("token").value.trim(), adult: clean($("adult").value),
+    adultAction: $("action").value, adultTone: $("tone").value, waitSec: Math.max(5, Math.min(120, parseInt($("wait").value, 10) || 15)) });
   $("msg").textContent = "Kaydedildi.";
 };
 $("test").onclick = async () => {

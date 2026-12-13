@@ -35,7 +35,7 @@ for name in ("idle", "walk", "dragged", "held_body"):
         f[i]
 out["small_total_mb"] = small.total_bytes() / MB
 out["small_len"] = len(small.cache)
-out["small_has_latest"] = ("held_body", 132, False, 1.0) in small.cache
+out["small_has_latest"] = ("held_body", 132, False, 1.0, 0) in small.cache  # anahtarın son öğesi solma seviyesi (4.28.0)
 out["small_evicted"] = small.stats["evict"]
 # büyük bütçede hiçbir şey atılmaz
 big = SpriteBank(budget_bytes=200 * MB)

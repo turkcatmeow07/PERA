@@ -17,6 +17,13 @@ DAY_CAP_S = 24 * 3600
 KEEP_DAYS = 60
 
 
+EVENTS = ("redirect", "proceed")                # +18 araya giren sayfa: yönlendirildi / bekleyip yine de girdi (yalnızca sayı)
+
+
+def valid_event(value) -> str | None:
+    return value if isinstance(value, str) and value in EVENTS else None
+
+
 def valid_cat(value) -> str | None:
     """Etiket geçerliyse döndürür, değilse None (kesin eşleşme; başka hiçbir alan okunmaz)."""
     return value if isinstance(value, str) and value in ALL_CATS else None
@@ -54,6 +61,18 @@ class WebUsage:
 
     def adult_seconds(self) -> int:
         return self.secs[ADULT]
+
+
+def adult_events_text(redirected: int, proceeded: int) -> str:
+    """'Araya giren sayfa 3 kez açıldı, 1 kez bekleyip girdin' (suçlamayan, sayı dışında bilgi yok)."""
+    if not redirected and not proceeded:
+        return ""
+    parts = []
+    if redirected:
+        parts.append(f"araya giren sayfa {redirected} kez açıldı")
+    if proceeded:
+        parts.append(f"{proceeded} kez bekleyip girdin")
+    return ", ".join(parts)
 
 
 def summary_text(secs: dict[str, int], include_adult: bool = False) -> str:

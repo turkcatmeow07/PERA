@@ -8,7 +8,7 @@ import time
 from collections import OrderedDict, deque
 
 from PySide6.QtCore import QRect, QTimer, Qt, Signal
-from PySide6.QtGui import QGuiApplication, QPainter, QPixmap, QRegion, QTransform
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPixmap, QRegion, QTransform
 from PySide6.QtWidgets import QWidget
 
 from ..core.clock import now_local
@@ -48,12 +48,32 @@ def _cursor_pos() -> tuple[int, int] | None:
         return None
 
 
+# Solma katmanı (4.28.0): her animasyonun üstüne renk bindirilir; (R, G, B, opaklık) — `SourceAtop` yalnızca çizili pikselleri etkiler.
+WILT_TINT = {1: (200, 190, 90, 70), 2: (165, 140, 75, 125), 3: (125, 115, 100, 170)}
+WILT_OWN = ("wilt_1", "wilt_2", "wilt_3", "recover_perk")          # kendi solma/toparlanma çizimleri zaten solgun
+
+
+def apply_wilt(pix: QPixmap, level: int) -> QPixmap:
+    """Kareyi solgun görünüme çevirir (renk katmanı); level 0 ise aynen döner."""
+    spec = WILT_TINT.get(level)
+    if not spec or pix.isNull():
+        return pix
+    out = QPixmap(pix)
+    painter = QPainter(out)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceAtop)
+    painter.fillRect(out.rect(), QColor(*spec))
+    painter.end()
+    out.setDevicePixelRatio(pix.devicePixelRatio())
+    return out
+
+
 class LazyFrames:
     """Bir animasyonun kareleri: şerit bir kez çözülür, her kare ilk gösterildiğinde ölçeklenir (tembel)."""
 
-    def __init__(self, bank: "SpriteBank", strip: QPixmap, count: int, fw: int, size: int, mirrored: bool, dpr: float) -> None:
+    def __init__(self, bank: "SpriteBank", strip: QPixmap, count: int, fw: int, size: int, mirrored: bool, dpr: float,
+                 wilt: int = 0) -> None:
         self.bank, self.strip, self.count, self.fw = bank, strip, count, fw
-        self.size, self.mirrored, self.dpr = size, mirrored, dpr
+        self.size, self.mirrored, self.dpr, self.wilt = size, mirrored, dpr, wilt
         self._frames: list[QPixmap | None] = [None] * count
         self._scaled_bytes = 0
 
@@ -70,6 +90,7 @@ class LazyFrames:
             width = int(round(self.fw * self.size / FRAME))
             frame = frame.scaled(width, self.size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.FastTransformation)
             frame.setDevicePixelRatio(self.dpr)
+            frame = apply_wilt(frame, self.wilt)
             self._frames[i] = frame
             self._scaled_bytes += frame.width() * frame.height() * 4
             self.bank.trim(keep=self)
@@ -101,6 +122,7 @@ class SpriteBank:
         self.cache: OrderedDict[tuple, LazyFrames] = OrderedDict()
         self._strips: OrderedDict[str, QPixmap] = OrderedDict()
         self.stats = {"hit": 0, "miss": 0, "evict": 0}
+        self.wilt = 0                                   # 0–3: bağlamdaki solma seviyesi; her animasyona renk katmanı bindirir (4.28.0)
 
     def has(self, name: str) -> bool:
         return name in self.manifest
@@ -126,14 +148,15 @@ class SpriteBank:
         return strip
 
     def frames(self, name: str, size: int, mirrored: bool, dpr: float) -> LazyFrames:
-        key = (name, size, mirrored, round(dpr, 2))
+        wilt = 0 if name in WILT_OWN else self.wilt
+        key = (name, size, mirrored, round(dpr, 2), wilt)
         if key in self.cache:
             self.stats["hit"] += 1
             self.cache.move_to_end(key)
             return self.cache[key]
         self.stats["miss"] += 1
         meta = self.manifest[name]
-        lazy = LazyFrames(self, self._strip(name), int(meta["frames"]), int(meta.get("frame_w", FRAME)), size, mirrored, dpr)
+        lazy = LazyFrames(self, self._strip(name), int(meta["frames"]), int(meta.get("frame_w", FRAME)), size, mirrored, dpr, wilt)
         self.cache[key] = lazy
         self.trim(keep=lazy)
         return lazy
@@ -368,6 +391,7 @@ class PetWindow(QWidget):
             context = self.brain.mascot_context()
             context["reduce_motion"] = bool(self.settings.get("ui", "reduce_motion"))
             self._ctx = context
+            self.bank.wilt = max(0, min(3, int(context.get("wilt_level", 0) or 0)))
             self._ambient = choose_ambient(context)
             self._evaluate_fullscreen(context, now)
             interval = step_interval_ms(not self._decision.visible, self._ambient.mode, self._dragging)
@@ -436,7 +460,7 @@ class PetWindow(QWidget):
         else:
             index %= n
         frames = self.bank.frames(self._anim, self._phys, self._mirrored, self.devicePixelRatioF())
-        draw_key = (self._anim, self._mirrored, min(index, len(frames) - 1), self._phys)
+        draw_key = (self._anim, self._mirrored, min(index, len(frames) - 1), self._phys, self.bank.wilt)
         if draw_key != self._last_draw_key:
             self._pix = frames[min(index, len(frames) - 1)]
             wide = int(round(getattr(frames, "fw", FRAME) * self._phys / FRAME))

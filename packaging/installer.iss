@@ -1,6 +1,6 @@
 ; Inno Setup 6 betiği. build_windows.bat tarafından /DAppVersion=... ile çağrılır.
 #ifndef AppVersion
-  #define AppVersion "4.27.0"
+  #define AppVersion "4.28.0"
 #endif
 #define AppName "Pera"
 

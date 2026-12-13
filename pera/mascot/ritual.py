@@ -47,7 +47,7 @@ LEAVE_AWAY_DUR = 0.5 + LEAVE_AWAY_HOP + CHAIR_LIFT + PUSH_OUT                # 4
 MAX_RITUAL_S = 14.0
 
 TRANSITIONAL = ("entering", "leaving_short", "returning_short", "leaving")
-MULTI_FRAME = {"book": 3, "lamp": 2}     # prop adı -> kare sayısı (her biri 128 px genişlikte)
+MULTI_FRAME = {"book": 3, "lamp": 2, "hands_type": 2}     # prop adı -> kare sayısı (her biri 128 px genişlikte)
 
 
 @dataclass(frozen=True)
@@ -139,6 +139,15 @@ def _book(frame: int, front: bool, dx: float = DX_FINAL, alpha: float = 1.0) -> 
     return PropLayer("book", dx, frame=frame, alpha=alpha, z=1 if front else -1)
 
 
+TYPE_STEP = 0.3                                   # sn: daktilo elleri her adımda yer değiştirir
+TYPE_PATTERN = (0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1)   # düzensiz tuş vuruşu hissi (metronom değil); 12 adım ≈ 3,6 sn
+
+
+def _hands(t: float, dx: float = DX_FINAL) -> PropLayer:
+    """Masada çalışırken iki el masa üstünde dönüşümlü tıkırdar (eski 'havada el sallama' yerine, 4.28.0)."""
+    return PropLayer("hands_type", dx, frame=TYPE_PATTERN[int(max(0.0, t) / TYPE_STEP) % len(TYPE_PATTERN)], z=3)
+
+
 def _chair(y: float = 0.0, alpha: float = 1.0) -> PropLayer:
     return PropLayer("chair_back", DX_FINAL, y=y, alpha=alpha, z=-3)
 
@@ -212,12 +221,13 @@ def _entering(t: float, edge: float = CANVAS_W, start: float | None = None, walk
     if t7 < 1.0:
         return SceneFrame("entering", PearPose("working", t7, SEAT_X, -SEAT_LIFT), tuple(layers))
     t8 = t7 - 1.0                                        # gözlüğü takar
+    layers.append(_hands(t8))
     layers.append(_sparkle(SEAT_X, t8, GLASSES))
     return SceneFrame("entering", PearPose("working_glasses", t8, SEAT_X, -SEAT_LIFT), tuple(layers))
 
 
 def _seated(t: float) -> SceneFrame:
-    return SceneFrame("seated", PearPose("working_glasses", t, SEAT_X, -SEAT_LIFT), tuple(_seated_layers()))
+    return SceneFrame("seated", PearPose("working_glasses", t, SEAT_X, -SEAT_LIFT), tuple(_seated_layers() + [_hands(t)]))
 
 
 def _seated_react(anim: str, t: float) -> SceneFrame:
@@ -228,6 +238,7 @@ def _seated_react(anim: str, t: float) -> SceneFrame:
 def _seated_regain(t: float) -> SceneFrame:
     """Tepkiden sonra gözlüğü yeniden takar (parıltı)."""
     layers = _seated_layers()
+    layers.append(_hands(t))
     layers.append(_sparkle(SEAT_X, t, GLASSES))
     return SceneFrame("seated", PearPose("working", t, SEAT_X, -SEAT_LIFT), tuple(layers))
 

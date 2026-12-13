@@ -8,6 +8,10 @@ input,textarea{width:100%;box-sizing:border-box;padding:6px;font:inherit}button{
 <label>Bağlantı noktası <input id="port" type="number" min="1024" max="65535" value="47831"></label>
 <label>Anahtar <span class="s">(Pera › Ayarlar › Takip ve gizlilik › "Anahtarı kopyala")</span><input id="token" autocomplete="off"></label>
 <label>Kendi +18 listem <span class="s">(satır başına bir site, örn. ornek.com; yalnızca bu tarayıcıda durur)</span><textarea id="adult" rows="5"></textarea></label>
+<label>+18 sitelere girince <span class="s">(yalnızca yukarıdaki kendi listen için)</span>
+<select id="action"><option value="off">Hiçbir şey yapma</option><option value="count">Yalnızca say</option><option value="pause">Araya sayfa koy (bekle, sonra istersen gir)</option><option value="newtab">Doğrudan yeni sekmeye gönder</option></select></label>
+<label>Araya giren sayfanın tonu <select id="tone"><option value="calm">Sakin</option><option value="tease">Takılan (şakacı)</option></select></label>
+<label>Bekleme süresi (sn) <input id="wait" type="number" min="5" max="120" value="15"></label>
 <button id="save">Kaydet</button> <button id="test">Bağlantıyı dene</button>
 <div id="msg"></div>
 <script src="options.js"></script></body></html>

@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.28.0 — Pear ve tarayıcı düzeltmeleri
+Sahibin Windows derlemesi 4.27.0'da 3 testte durdu (`test_tur14`); ikisi gerçek hata çıktı.
+- **Düzeltme (güvenlik): köprü bağlantı noktası paylaşılabiliyordu.** Windows'ta `ThreadingHTTPServer` varsayılan `SO_REUSEADDR` ile aynı noktaya ikinci bağlanmaya izin verir (başka bir program noktayı çalabilirdi). `webbridge._Server`: `allow_reuse_address=False` + `SO_EXCLUSIVEADDRUSE`.
+- **Düzeltme: WinError 10053.** Erken reddedilen (403/404/400) isteğin gövdesi okunmadan bağlantı kapanınca Windows isteği sıfırlıyordu; gövde artık en çok 4096 bayt okunup atılıyor.
+- **Pear çalışma elleri:** `working`/`working_glasses` karelerinde gövdeden ayrı yüzen iki el dönüşümlü iniyordu ("havada el sallama"). Eller silindi (`tools/gen_work_still.py`; orijinaller `assets/pear/sprites_src/`), masa sahnesine düzensiz tıkırdayan `hands_type` propu eklendi (`ritual._hands`; reaksiyon ve ayakta pozlarda yok). Manifest/animasyon adları değişmedi.
+- **Solma her animasyonda:** `SpriteBank.wilt` (0–3) + `apply_wilt` renk katmanı; `wilt_*`/`recover_perk` kendi çizimleri olduğu için hariç. Önbellek anahtarına solma seviyesi eklendi (`test_sprite_bank` güncellendi). Yapılmayan: solmada yaprak sarkması/gövde kırışması (yalnızca renk), kış bere/patik katmanının her animasyona bindirilmesi.
+- **+18 araya giren sayfa (eklenti 1.1.0):** eklenti seçenekleri: yalnızca say / araya sayfa koy (`pause.html`: bekleme 5–120 sn, sakin ya da takılan ton, "Geri dön" yeni sekmeye, "Yine de gir" 10 dk geçiş izni) / doğrudan yeni sekme. Pera'ya yalnızca `{"cat":"adult","ev":"redirect|proceed"}` sayacı gider; şifreli blokta `{s,r,p}`. Ayarlar'da "araya giren sayfa N kez açıldı, M kez bekleyip girdin".
+- Test sayısı 936 → 953 (`test_pear_fix` 11, `test_tur14` +6; `test_sprite_bank` anahtar güncellemesi). Windows'ta doğrulanmadı: eklenti yükleme, `chrome://newtab/` yönlendirmesi (Edge), DPAPI.
+
 ## 4.27.0 — Kapsam kapısındakiler (Tur 14)
 Sahibin açık onayıyla (K-45) üç özellik; hepsi varsayılan kapalı. Önce `docs/PRODUCT_SCOPE.md`, `docs/SECURITY.md` ve gizlilik testleri güncellendi. Gece kilidine, çıkış kapısına, gözcüye dokunmaz.
 - **Tarayıcı eklentisi:** `extension/` (Manifest V3, Chrome/Edge, gizli pencerede kapalı). Site türü (`video|social|game|adult|other`) eklentinin içinde hesaplanır; Pera'ya yalnızca `{"cat": ...}` gider, adres/başlık gitmez. Pera tarafı `activity/webbridge.py`: yalnızca `127.0.0.1`, gizli anahtar (`X-Pera-Token`), gövde ≤ 256 bayt, `cat` dışındaki alanlar okunmaz, CORS başlığı yok. Türe göre günlük saniye `meta` `web:<gün>` (≤ 60 gün). Saf mantık `core/webcat.py`, kayıt `core/webtrack.py`.

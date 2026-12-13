@@ -16,11 +16,18 @@ Betik ayrı bir `.venv-build` oluşturur, gerekli hafif Qt paketlerini yükler, 
 | Çıktı | Yol |
 |---|---|
 | Çalıştırılabilir | `dist\\Pera\\Pera.exe` |
-| Kurulum sihirbazı | `dist-installer\\Pera-Setup-4.27.0.exe` (Inno Setup gerekir) |
-| Taşınabilir paket | `dist-installer\\Pera-tasinabilir-4.27.0.zip` |
+| Kurulum sihirbazı | `dist-installer\\Pera-Setup-4.28.0.exe` (Inno Setup gerekir) |
+| Taşınabilir paket | `dist-installer\\Pera-tasinabilir-4.28.0.zip` |
 | Gerçek Qt arayüz test görüntüleri | `build\\smoke\\*.png` |
 
 Geliştirme için `run_dev.bat` kullanılabilir. Paketleme betiği gerçek PySide6 arayüz duman testini her zaman çalıştırır; test başarısızsa EXE üretimini durdurur. Tüm komutlar `.venv-build` içindeki Python yorumlayıcısıyla çalıştırılır.
+
+## Pear ve tarayıcı düzeltmeleri (4.28.0)
+
+- Masada çalışan Pear'ın havada sallanan elleri kalktı; eller masanın üstünde, kitabın iki yanında dönüşümlü tıkırdar.
+- Pear soldukça (`pet.wilt` açıkken) solgunluk her animasyonda görünür (yürüme, oturma, egzersiz…).
+- Eklenti: kendi +18 listendeki sitelere girince "araya sayfa koy" (bekle, sonra istersen gir; sakin ya da takılan ton) ya da "yeni sekmeye gönder" seçilebilir. Adres Pera'ya gitmez; yalnızca kaç kez yönlendirildiği sayılır.
+- Windows'ta bağlantı noktası başka bir programla paylaşılamaz hâle getirildi (4.27.0'da paylaşılabiliyordu).
 
 ## Tarayıcı, +18 ve arkadaş kartı (4.27.0, hepsi varsayılan kapalı)
 

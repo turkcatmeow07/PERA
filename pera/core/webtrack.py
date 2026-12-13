@@ -7,6 +7,7 @@ Qt'ye bağlı değildir; `protect/unprotect` dışarıdan verilir (Windows'ta DP
 from __future__ import annotations
 
 import base64
+import json
 import threading
 from typing import Callable
 
@@ -20,6 +21,7 @@ class WebTracker:
         self.store, self._protect, self._unprotect = store, protect, unprotect
         self.usage = webcat.WebUsage()
         self._queue: list[tuple[str, int]] = []
+        self.events = {"redirect": 0, "proceed": 0}           # bugünün +18 araya giren sayfa sayıları (yalnızca sayı)
         self._lock = threading.Lock()
         self._dirty = False
         self.adult_enabled = False
@@ -32,28 +34,44 @@ class WebTracker:
             if len(self._queue) < 200:
                 self._queue.append((cat, int(now_ts)))
 
+    def push_event(self, ev: str, now_ts: int) -> None:
+        if ev in self.events:
+            with self._lock:
+                if len(self._queue) < 200:
+                    self._queue.append(("ev:" + ev, int(now_ts)))
+
     # -- ana iş parçacığı -----------------------------------------------------------------------
     def drain(self, day: str) -> None:
         with self._lock:
             items, self._queue = self._queue, []
         for cat, ts in items:
-            if cat == webcat.ADULT and not self.adult_enabled:
+            is_event = cat.startswith("ev:")
+            if (cat == webcat.ADULT or is_event) and not self.adult_enabled:
                 continue                                  # +18 kapalıyken hiç sayılmaz
             if self.usage.day != day:
                 self.save()
                 self._load(day)
-            if self.usage.add(cat, ts, day):
+            if is_event:
+                self.events[cat[3:]] += 1
+                self._dirty = True
+            elif self.usage.add(cat, ts, day):
                 self._dirty = True
 
     def _load(self, day: str) -> None:
         normal = self.store.get_json(PREFIX + day, {})
-        adult = 0
+        adult, self.events = 0, {"redirect": 0, "proceed": 0}
         raw = self.store.get_meta(ADULT_PREFIX + day)
         if raw:
             try:
                 plain = self._unprotect(base64.b64decode(raw))
-                adult = int(plain.decode("ascii")) if plain else 0
-            except (ValueError, UnicodeDecodeError):
+                data = json.loads(plain.decode("ascii")) if plain else {}
+                if isinstance(data, int):                  # eski biçim: yalnızca saniye
+                    data = {"s": data}
+                adult = int(data.get("s", 0))
+                for k in self.events:
+                    v = data.get(k[0], 0)
+                    self.events[k] = v if isinstance(v, int) and 0 <= v <= 100000 else 0
+            except (ValueError, UnicodeDecodeError, AttributeError):
                 adult = 0
         self.usage.load(day, normal if isinstance(normal, dict) else {}, adult)
         self.usage._last_ts = None
@@ -63,8 +81,9 @@ class WebTracker:
         if not day or not self._dirty:
             return
         self.store.set_meta(PREFIX + day, self.usage.normal_json())
-        if self.adult_enabled and self.usage.adult_seconds():
-            blob = self._protect(str(self.usage.adult_seconds()).encode("ascii"))
+        if self.adult_enabled and (self.usage.adult_seconds() or any(self.events.values())):
+            payload = {"s": self.usage.adult_seconds(), "r": self.events["redirect"], "p": self.events["proceed"]}
+            blob = self._protect(json.dumps(payload).encode("ascii"))
             if blob:                                       # şifrelenemiyorsa yazılmaz
                 self.store.set_meta(ADULT_PREFIX + day, base64.b64encode(blob).decode("ascii"))
         self._dirty = False
@@ -87,3 +106,4 @@ class WebTracker:
         """+18 sayımını kapatınca/silince şifreli kayıtlar silinir."""
         self.store._exec("DELETE FROM meta WHERE key LIKE ?", (ADULT_PREFIX + "%",))
         self.usage.secs[webcat.ADULT] = 0
+        self.events = {"redirect": 0, "proceed": 0}

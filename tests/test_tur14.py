@@ -78,10 +78,67 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(BIND, "127.0.0.1")
         self.assertEqual(self.bridge._server.server_address[0], "127.0.0.1")
 
+    def test_port_is_not_shareable(self):
+        """Windows'ta SO_REUSEADDR aynı noktaya ikinci bağlanmaya izin verir; kapalı olmalı (4.28.0 düzeltmesi)."""
+        from pera.activity.webbridge import _Server
+        self.assertFalse(_Server.allow_reuse_address)
+
+    def test_early_rejection_reads_body_so_connection_is_not_reset(self):
+        """Yanlış anahtar/yol: gövde okunmadan kapatılırsa Windows bağlantıyı sıfırlar (WinError 10053)."""
+        for _ in range(5):
+            self.assertEqual(post(self.port, {"cat": "video"}, token=None), 403)
+            self.assertEqual(post(self.port, {"cat": "video"}, path="/baska"), 404)
+            self.assertEqual(post(self.port, {"cat": "video", "pad": "x" * 150}, token="x" * 32), 403)
+
     def test_port_in_use_fails_softly(self):
         other = WebBridge(self.port, TOKEN, lambda c: None)
         self.assertFalse(other.start())
         self.assertFalse(other.running)
+
+
+class AdultEventTests(unittest.TestCase):
+    def setUp(self):
+        self.cats: list[str] = []
+        self.events: list[str] = []
+        self.port = free_port()
+        self.bridge = WebBridge(self.port, TOKEN, self.cats.append, self.events.append)
+        self.assertTrue(self.bridge.start())
+
+    def tearDown(self):
+        self.bridge.stop()
+
+    def test_event_only_for_adult_and_counts_no_seconds(self):
+        self.assertEqual(post(self.port, {"cat": "adult", "ev": "redirect"}), 204)
+        self.assertEqual(post(self.port, {"cat": "adult", "ev": "proceed"}), 204)
+        self.assertEqual(self.events, ["redirect", "proceed"])
+        self.assertEqual(self.cats, [])                                   # olay süre saymaz
+
+    def test_bad_events_rejected(self):
+        self.assertEqual(post(self.port, {"cat": "video", "ev": "redirect"}), 400)
+        self.assertEqual(post(self.port, {"cat": "adult", "ev": "x"}), 400)
+        self.assertEqual(post(self.port, {"cat": "adult", "ev": 5}), 400)
+        self.assertEqual((self.cats, self.events), ([], []))
+
+    def test_tracker_counts_events_only_when_adult_enabled_and_stores_encrypted(self):
+        store = Store(":memory:")
+        xor = lambda b: bytes(x ^ 0x5A for x in b)
+        t = WebTracker(store, xor, xor)
+        t.push_event("redirect", 1)
+        t.drain("2026-12-12"); t.save()
+        self.assertEqual(t.events, {"redirect": 0, "proceed": 0})        # +18 kapalıyken sayılmaz
+        t.adult_enabled = True
+        t.push_event("redirect", 2); t.push_event("redirect", 3); t.push_event("proceed", 4)
+        t.drain("2026-12-12"); t.save()
+        raw = store.get_meta("web_adult:2026-12-12")
+        self.assertNotIn(b"redirect", base64.b64decode(raw))
+        t2 = WebTracker(store, xor, xor)
+        t2.adult_enabled = True
+        t2.today("2026-12-12")
+        self.assertEqual(t2.events, {"redirect": 2, "proceed": 1})
+
+    def test_events_text(self):
+        self.assertEqual(webcat.adult_events_text(0, 0), "")
+        self.assertEqual(webcat.adult_events_text(3, 1), "araya giren sayfa 3 kez açıldı, 1 kez bekleyip girdin")
 
 
 class WebCatTests(unittest.TestCase):
@@ -273,7 +330,10 @@ class PrivacyBoundaryTests(unittest.TestCase):
     def test_extension_sends_only_category_to_loopback(self):
         js = (self.ROOT / "extension" / "background.js").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"fetch\(`([^`]*)`", js), ["http://127.0.0.1:${cfg.port || 47831}/v1/cat"])
-        self.assertIn("JSON.stringify({ cat })", js)
+        sends = re.findall(r"send\((\{[^}]*\})\)", js)
+        self.assertTrue(sends)
+        for body in sends:                                              # Pera'ya giden her gövde yalnızca cat (ve ev) taşır
+            self.assertTrue(set(re.findall(r"(\w+):", body)) <= {"cat", "ev"}, body)
         manifest = json.loads((self.ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["host_permissions"], ["http://127.0.0.1/*"])
         self.assertEqual(manifest["incognito"], "not_allowed")
