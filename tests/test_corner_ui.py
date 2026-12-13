@@ -46,7 +46,11 @@ out["text_start"] = w.view.time_text
 clock["t"] = now + dt.timedelta(seconds=90)               # pencerenin kendi sayacı yok: süre yalnızca FocusManager + saatten gelir
 step()
 out["text_after_90s"] = w.view.time_text
+out["geometry_br_quote"] = [w.x(), w.y(), w.x() + w.width(), w.y() + w.height()]      # odakta söz açık (varsayılan): pencere uzar, altı köşede kalır
+out["quote_shown"] = w.view.focus_quote and w.soz is not None
+s.update("corner", quotes_focus=False); w.apply_settings(); step()
 out["geometry_br"] = [w.x(), w.y(), w.x() + w.width(), w.y() + w.height()]
+s.update("corner", quotes_focus=True); w.apply_settings(); step()
 ctx["fullscreen"] = True; step(); out["hidden_fullscreen"] = not w.isVisible()
 ctx["fullscreen"] = False; step(); out["shown_again"] = w.isVisible()
 flags["night"] = True; step(); out["hidden_night_card"] = not w.isVisible()
@@ -115,6 +119,12 @@ class CornerWindowTests(unittest.TestCase):
 
     def test_default_position_is_bottom_right_16px(self):
         self.assertEqual(self.r["geometry_br"], [1616, 908, 1904, 1024])
+
+    def test_focus_quote_makes_window_taller_but_keeps_corner_anchor(self):
+        self.assertTrue(self.r["quote_shown"])
+        left, top, right, bottom = self.r["geometry_br_quote"]
+        self.assertEqual((right, bottom), (1904, 1024))                      # alt-sağ köşeye 16 px
+        self.assertGreater(bottom - top, 116)                                # normal boyut söz satırı için uzar
 
     def test_hide_rules(self):
         self.assertTrue(self.r["hidden_fullscreen"])

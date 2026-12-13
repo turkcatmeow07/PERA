@@ -5,18 +5,18 @@ from PySide6.QtWidgets import QVBoxLayout
 
 from ...core import health
 from ..widgets import Section, button, hbox, label
-from .common import Page
+from .common import Page, page_header
 
 _SYMBOL = {health.OK: ("✔", "dusk"), health.WARN: ("!", "warn"), health.FAIL: ("✖", "warn"), health.INFO: ("i", "muted")}
 
 
 class HealthPage(Page):
-    title = "Sağlık kontrolü"
+    title = "Sistem sağlığı"
 
     def __init__(self, ctx):
         super().__init__(ctx)
         self._last = 0.0
-        self.add(label("Sağlık kontrolü", "h1"))
+        self.add(page_header("Sistem sağlığı", "Pera'nın kritik parçaları çalışıyor mu? Bir şey ters giderse buradan teşhis edip rapor kopyalarsın. (Ayarlar › Sistem)"))
         head = Section("Her şey çalışıyor mu?", "Kritik parçaların durumu. Hiçbir kişisel içerik toplanmaz; yalnızca durum ve sayılar.")
         self.summary = label("", "dusk", wrap=True)
         head.add(self.summary)
@@ -36,6 +36,10 @@ class HealthPage(Page):
                        button("Denemeyi bitir (gerekçe ister)", "", lambda: self._after(ctx.controller.end_trial_dialog)),
                        None, spacing=8))
         self.add(tests)
+        pear = Section("Pear tam ekranda görünmüyor mu?", "Bir uygulamayı (örneğin WhatsApp) tam ekran yap, birkaç saniye bekle, sonra buraya dönüp raporu kopyala. "
+                       "Rapor yalnızca durum kodlarını ve pencerenin sınıf adını içerir; başlık, belge adı ya da ekran içeriği okunmaz.")
+        pear.add(hbox(button("Pear raporunu kopyala", "", lambda: ctx.controller.copy_pear_report()), None, spacing=8))
+        self.add(pear)
         self.finish()
         self.refresh(True)
 

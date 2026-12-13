@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Pera eşlikçisi</title>
+<style>body{font:14px system-ui;max-width:560px;margin:24px auto;color:#222}label{display:block;margin-top:14px;font-weight:600}
+input,textarea{width:100%;box-sizing:border-box;padding:6px;font:inherit}button{margin-top:14px;padding:6px 14px}.s{color:#555;font-weight:400}#msg{margin-top:12px}</style></head>
+<body>
+<h2>Pera tarayıcı eşlikçisi</h2>
+<p class="s">Bu eklenti Pera'ya yalnızca açık sitenin türünü bildirir. Adresler ve sayfa içeriği hiçbir yere gönderilmez; liste eşleştirmesi bu tarayıcıda yapılır.</p>
+<label>Bağlantı noktası <input id="port" type="number" min="1024" max="65535" value="47831"></label>
+<label>Anahtar <span class="s">(Pera › Ayarlar › Takip ve gizlilik › "Anahtarı kopyala")</span><input id="token" autocomplete="off"></label>
+<label>Kendi +18 listem <span class="s">(satır başına bir site, örn. ornek.com; yalnızca bu tarayıcıda durur)</span><textarea id="adult" rows="5"></textarea></label>
+<button id="save">Kaydet</button> <button id="test">Bağlantıyı dene</button>
+<div id="msg"></div>
+<script src="options.js"></script></body></html>

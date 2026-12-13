@@ -47,3 +47,9 @@ def can_add(tasks: list[dict]) -> bool:
 def lands_in_backlog(plan_after: DayPlan, task_id: int) -> bool:
     """Eklenen iş bugünün yerine mi geçti, sırada mı bekliyor?"""
     return any(t.get("id") == task_id for t in plan_after.backlog)
+
+
+def shown_text(task: dict, hard_day: bool) -> str:
+    """Görevin gösterilen metni (T8.1): zor günde "taban" (en kötü günde yapılacak minimum) varsa o, yoksa normal metin."""
+    floor = str(task.get("floor_text") or "").strip()
+    return floor if hard_day and floor else str(task.get("text", ""))

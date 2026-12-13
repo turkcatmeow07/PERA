@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import sqlite3
 import threading
@@ -18,7 +19,7 @@ from ..logs import get_logger
 
 log = get_logger("store")
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 10
 _SCHEMA_V1 = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE source_events (
@@ -70,6 +71,36 @@ _SCHEMA_V5 = (
 _SCHEMA_V6 = ("ALTER TABLE daily_checkins ADD COLUMN phone_min INTEGER",)
 # Şema 7: "aklıma takılanlar" (Odak Köşesi). Yalnızca yerel; günlüğe, dışa aktarmaya ve haftalık özete girmez.
 _SCHEMA_V7 = ("CREATE TABLE parked (id INTEGER PRIMARY KEY, text TEXT NOT NULL, created_ts INTEGER NOT NULL)",)
+# Şema 8: odak ölçümleri (Tur 7). Yeni sütunlar; veri silinmez. NULL = ölçülmedi. Hepsi kullanıcının kendi, yerel verisi.
+#   start_delay_s: amaca ilk yazma ile Başlat arası süre (sn); distract_count / first_distract_s: "Dağıldım" beyanı sayısı ve
+#   ilk beyanın bloğun başlangıcından uzaklığı (sn). Pera dağılmayı ölçemez; bunlar kullanıcının dokunuşlarıdır.
+_SCHEMA_V8 = (
+    "ALTER TABLE focus_sessions ADD COLUMN start_delay_s INTEGER",
+    "ALTER TABLE focus_sessions ADD COLUMN distract_count INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE focus_sessions ADD COLUMN first_distract_s INTEGER",
+)
+# Şema 9: günlük plan dokunuşları (Tur 8). Yeni sütun/tablo; veri silinmez. Hepsi yerel; ad/metin varsayılan dışa aktarmada yok.
+#   tasks.floor_text: işin "en kötü günde yapılacak minimum" hâli (T8.1); daily_checkins.plan_focus_min: günün odak planı (T8.3);
+#   deadlines: sınav/teslim geri sayımı (T8.4); archived_ts dolu = tarihi geçmiş, arşivde.
+_SCHEMA_V9 = (
+    "ALTER TABLE tasks ADD COLUMN floor_text TEXT",
+    "ALTER TABLE daily_checkins ADD COLUMN plan_focus_min INTEGER",
+    "CREATE TABLE deadlines (id INTEGER PRIMARY KEY, name TEXT NOT NULL, due_day TEXT NOT NULL, "
+    "target_min INTEGER NOT NULL DEFAULT 0, created_ts INTEGER NOT NULL, archived_ts INTEGER)",
+)
+# Şema 10: plan ve ölçüm (Tur 10). Yeni sütun/tablo; veri silinmez. Hepsi yerel; ad/metin varsayılan dışa aktarmada yok.
+#   tasks.plan_day: ileri tarihli plan, "YYYY-MM-DD" (T10.2); daily_checkins.energy: günün enerjisi 1-5, kullanıcı beyanı (T10.6);
+#   anchors: kullanıcının kendi sabit saatleri (T10.7); days = 7 karakter (Pzt..Paz), "1" o gün geçerli.
+_SCHEMA_V10 = (
+    "ALTER TABLE tasks ADD COLUMN plan_day TEXT",
+    "ALTER TABLE daily_checkins ADD COLUMN energy INTEGER",
+    "CREATE TABLE anchors (id INTEGER PRIMARY KEY, label TEXT NOT NULL, start_hhmm TEXT NOT NULL, end_hhmm TEXT NOT NULL, \
+days TEXT NOT NULL DEFAULT '1111111', created_ts INTEGER NOT NULL)",
+)
+DEADLINES_MAX = 20
+DEADLINE_NAME_MAX = 40
+DEADLINE_ARCHIVE_KEEP = 30
+FLOOR_TEXT_MAX = 140
 PARKED_MAX = 50
 PARKED_TEXT_MAX = 90
 
@@ -187,6 +218,15 @@ class Store:
                     conn.execute(statement)
             if version < 7:
                 for statement in _SCHEMA_V7:
+                    conn.execute(statement)
+            if version < 8:
+                for statement in _SCHEMA_V8:
+                    conn.execute(statement)
+            if version < 9:
+                for statement in _SCHEMA_V9:
+                    conn.execute(statement)
+            if version < 10:
+                for statement in _SCHEMA_V10:
                     conn.execute(statement)
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             conn.execute("COMMIT")
@@ -353,11 +393,31 @@ class Store:
             "SELECT * FROM daily_summaries WHERE day>=? AND day<=? ORDER BY day", (first_day, last_day))]
 
     # -- odak ---------------------------------------------------------------------
-    def focus_start(self, kind: str, planned_s: int, start_ts: int, purpose: str = "") -> int:
+    def focus_start(self, kind: str, planned_s: int, start_ts: int, purpose: str = "", start_delay_s: int | None = None) -> int:
         clean = " ".join(str(purpose).split())[:140]
-        cur = self._exec("INSERT INTO focus_sessions(kind,start_ts,planned_s,status,purpose) VALUES(?,?,?, 'running',?)",
-                         (kind, start_ts, planned_s, clean))
+        delay = None if start_delay_s is None else max(0, int(start_delay_s))
+        cur = self._exec("INSERT INTO focus_sessions(kind,start_ts,planned_s,status,purpose,start_delay_s) VALUES(?,?,?, 'running',?,?)",
+                         (kind, start_ts, planned_s, clean, delay))
         return int(cur.lastrowid)
+
+    def focus_set_purpose(self, session_id: int, purpose: str) -> None:
+        """Süren oturumun tek odağını (amacını) değiştirir (yakala kutusu, T11.3). Boş metin amacı siler."""
+        clean = " ".join(str(purpose or "").split())[:80]
+        self._exec("UPDATE focus_sessions SET purpose=? WHERE id=?", (clean, session_id))
+
+    def focus_distraction(self, session_id: int, elapsed_s: int) -> int:
+        """"Dağıldım" beyanı: sayacı artırır, yeni sayıyı döndürür; ilk beyanın anı (bloğun başından sn) yalnızca bir kez yazılır."""
+        self._exec("UPDATE focus_sessions SET distract_count=distract_count+1, "
+                   "first_distract_s=COALESCE(first_distract_s, ?) WHERE id=?", (max(0, int(elapsed_s)), int(session_id)))
+        row = self._one("SELECT distract_count FROM focus_sessions WHERE id=?", (int(session_id),))
+        return int(row["distract_count"]) if row else 0
+
+    def latest_reflection(self, since_ts: int) -> dict | None:
+        """Son odak kapanış notu (`since_ts`'ten yeni): {id, text, ts}. Not metni günlüğe/dışa aktarmaya girmez."""
+        row = self._one("SELECT id, reflection, COALESCE(end_ts, start_ts) AS ts FROM focus_sessions "
+                        "WHERE kind='focus' AND reflection IS NOT NULL AND reflection<>'' AND COALESCE(end_ts, start_ts)>=? "
+                        "ORDER BY id DESC LIMIT 1", (int(since_ts),))
+        return {"id": int(row["id"]), "text": row["reflection"], "ts": int(row["ts"])} if row else None
 
     def focus_set_reflection(self, session_id: int, reflection: str) -> None:
         clean = " ".join(str(reflection).split())[:140]
@@ -379,14 +439,14 @@ class Store:
 
     # -- günlük küçük yoklama ----------------------------------------------------
     def daily_checkin(self, day: str) -> dict:
-        row = self._one("SELECT day,wake_quality,morning_done,evening_done,phone_min,updated_ts FROM daily_checkins WHERE day=?",
+        row = self._one("SELECT day,wake_quality,morning_done,evening_done,phone_min,plan_focus_min,energy,updated_ts FROM daily_checkins WHERE day=?",
                         (day,))
         if row:
             return dict(row)
-        return {"day": day, "wake_quality": None, "morning_done": 0, "evening_done": 0, "phone_min": None, "updated_ts": 0}
+        return {"day": day, "wake_quality": None, "morning_done": 0, "evening_done": 0, "phone_min": None, "plan_focus_min": None, "energy": None, "updated_ts": 0}
 
     def daily_checkin_update(self, day: str, ts: int, *, wake_quality=None,
-                             morning_done=None, evening_done=None, phone_min=None) -> dict:
+                             morning_done=None, evening_done=None, phone_min=None, plan_focus_min=None, energy=None) -> dict:
         current = self.daily_checkin(day)
         if wake_quality is not None:
             if isinstance(wake_quality, bool) or not isinstance(wake_quality, int) or not 1 <= wake_quality <= 3:
@@ -400,37 +460,134 @@ class Store:
             if isinstance(phone_min, bool) or not isinstance(phone_min, int) or not 0 <= phone_min <= 1440:
                 raise ValueError("Telefon süresi 0-1440 dakika olmalı.")
             current["phone_min"] = phone_min if phone_min > 0 else None       # 0 = girilmedi
+        if plan_focus_min is not None:
+            if isinstance(plan_focus_min, bool) or not isinstance(plan_focus_min, int) or not 0 <= plan_focus_min <= 1440:
+                raise ValueError("Odak planı 0-1440 dakika olmalı.")
+            current["plan_focus_min"] = plan_focus_min if plan_focus_min > 0 else None       # 0 = plan yok
+        if energy is not None:
+            if isinstance(energy, bool) or not isinstance(energy, int) or not 0 <= energy <= 5:
+                raise ValueError("Enerji 1-5 arasında olmalı.")
+            current["energy"] = energy if energy > 0 else None             # 0 = işareti kaldır
         current["updated_ts"] = int(ts)
-        self._exec("""INSERT INTO daily_checkins(day,wake_quality,morning_done,evening_done,phone_min,updated_ts)
-                     VALUES(?,?,?,?,?,?) ON CONFLICT(day) DO UPDATE SET
+        self._exec("""INSERT INTO daily_checkins(day,wake_quality,morning_done,evening_done,phone_min,plan_focus_min,energy,updated_ts)
+                     VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(day) DO UPDATE SET
                      wake_quality=excluded.wake_quality,morning_done=excluded.morning_done,
-                     evening_done=excluded.evening_done,phone_min=excluded.phone_min,updated_ts=excluded.updated_ts""",
+                     evening_done=excluded.evening_done,phone_min=excluded.phone_min,
+                     plan_focus_min=excluded.plan_focus_min,energy=excluded.energy,updated_ts=excluded.updated_ts""",
                    (day, current["wake_quality"], current["morning_done"], current["evening_done"],
-                    current.get("phone_min"), current["updated_ts"]))
+                    current.get("phone_min"), current.get("plan_focus_min"), current.get("energy"), current["updated_ts"]))
         return current
 
     def daily_checkins(self, start_day: str, end_day: str) -> list[dict]:
         return [dict(r) for r in self._all(
-            "SELECT day,wake_quality,morning_done,evening_done,phone_min,updated_ts FROM daily_checkins WHERE day>=? AND day<=? ORDER BY day",
+            "SELECT day,wake_quality,morning_done,evening_done,phone_min,plan_focus_min,energy,updated_ts FROM daily_checkins WHERE day>=? AND day<=? ORDER BY day",
             (start_day, end_day))]
 
     # -- görevler ----------------------------------------------------------------
-    def task_add(self, text: str, ts: int) -> int:
+    def task_add(self, text: str, ts: int, floor: str | None = None, plan_day: str | None = None) -> int:
         clean = " ".join(str(text).split())[:140]
         if not clean:
             raise ValueError("Görev boş olamaz.")
-        return int(self._exec("INSERT INTO tasks(text,created_ts) VALUES(?,?)", (clean, ts)).lastrowid)
+        floor_clean = " ".join(str(floor or "").split())[:FLOOR_TEXT_MAX] or None
+        day = None
+        if plan_day:
+            try:
+                day = dt.date.fromisoformat(str(plan_day)).isoformat()
+            except ValueError as exc:
+                raise ValueError("Plan tarihi geçersiz.") from exc
+        return int(self._exec("INSERT INTO tasks(text,created_ts,floor_text,plan_day) VALUES(?,?,?,?)", (clean, ts, floor_clean, day)).lastrowid)
 
-    def task_list(self, include_done_since: int = 0) -> list[dict]:
-        return [dict(r) for r in self._all(
-            "SELECT id,text,created_ts,done_ts FROM tasks WHERE done_ts IS NULL OR done_ts>=? "
+    def task_set_plan_day(self, task_id: int, plan_day: str | None) -> None:
+        """İşi bir tarihe ata (T10.2); boş = tarihsiz. Tarihi gelene kadar iş bugünün yerlerini ve açık işleri doldurmaz."""
+        day = dt.date.fromisoformat(str(plan_day)).isoformat() if plan_day else None
+        self._exec("UPDATE tasks SET plan_day=? WHERE id=?", (day, task_id))
+
+    def task_set_floor(self, task_id: int, floor: str | None) -> None:
+        """İşin "en kötü günde yapılacak minimum" hâli (T8.1). Boş metin taban hedefi kaldırır."""
+        clean = " ".join(str(floor or "").split())[:FLOOR_TEXT_MAX] or None
+        self._exec("UPDATE tasks SET floor_text=? WHERE id=?", (clean, task_id))
+
+    def tasks_done_between(self, lo: int, hi: int) -> int:
+        return int(self._all("SELECT COUNT(*) AS n FROM tasks WHERE done_ts>=? AND done_ts<?", (lo, hi))[0]["n"])
+
+    def has_history_before(self, ts: int) -> bool:
+        """`ts`'den önce Pera'da bir iş ya da odak oturumu var mı (yeni kullanıcıya \"dün aksadı\" denmesin)."""
+        n = int(self._all("SELECT (SELECT COUNT(*) FROM tasks WHERE created_ts<?) + (SELECT COUNT(*) FROM focus_sessions WHERE start_ts<?) AS n",
+                          (ts, ts))[0]["n"])
+        return n > 0
+
+    def task_list(self, include_done_since: int = 0, today: str | None = None) -> list[dict]:
+        """Açık işler + `include_done_since`'den sonra tamamlananlar. `today` verilirse tarihi gelmemiş (ileri tarihli) işler dışarıda kalır."""
+        rows = [dict(r) for r in self._all(
+            "SELECT id,text,floor_text,plan_day,created_ts,done_ts FROM tasks WHERE done_ts IS NULL OR done_ts>=? "
             "ORDER BY (done_ts IS NOT NULL), created_ts", (include_done_since,))]
+        if today:
+            rows = [t for t in rows if not t.get("plan_day") or t["plan_day"] <= today]
+        return rows
+
+    def task_upcoming(self, today: str, days: int = 7) -> list[dict]:
+        """Önümüzdeki `days` gün için tarih atanmış açık işler (bugün hariç), tarihe göre."""
+        last = (dt.date.fromisoformat(today) + dt.timedelta(days=days)).isoformat()
+        return [dict(r) for r in self._all(
+            "SELECT id,text,floor_text,plan_day,created_ts,done_ts FROM tasks WHERE done_ts IS NULL AND plan_day>? AND plan_day<=? "
+            "ORDER BY plan_day, created_ts", (today, last))]
 
     def task_set_done(self, task_id: int, done: bool, ts: int) -> None:
         self._exec("UPDATE tasks SET done_ts=? WHERE id=?", (ts if done else None, task_id))
 
     def task_delete(self, task_id: int) -> None:
         self._exec("DELETE FROM tasks WHERE id=?", (task_id,))
+
+    # -- sınav / teslim geri sayımı (şema 9) ------------------------------------------------
+    def deadline_add(self, name: str, due_day: str, target_min: int, ts: int) -> int:
+        clean = " ".join(str(name).split())[:DEADLINE_NAME_MAX]
+        if not clean:
+            raise ValueError("Ad boş olamaz.")
+        try:
+            due = dt.date.fromisoformat(str(due_day))
+        except ValueError as exc:
+            raise ValueError("Tarih geçersiz.") from exc
+        if isinstance(target_min, bool) or not isinstance(target_min, int) or not 0 <= target_min <= 99999:
+            raise ValueError("Hedef süre geçersiz.")
+        with self._lock:
+            if int(self._all("SELECT COUNT(*) AS n FROM deadlines WHERE archived_ts IS NULL")[0]["n"]) >= DEADLINES_MAX:
+                raise ValueError(f"En çok {DEADLINES_MAX} sınav/teslim tutulur. Önce birini sil.")
+            return int(self._exec("INSERT INTO deadlines(name,due_day,target_min,created_ts) VALUES(?,?,?,?)",
+                                  (clean, due.isoformat(), target_min, ts)).lastrowid)
+
+    def deadline_list(self, archived: bool = False) -> list[dict]:
+        cond = "archived_ts IS NOT NULL" if archived else "archived_ts IS NULL"
+        return [dict(r) for r in self._all(
+            f"SELECT id,name,due_day,target_min,created_ts,archived_ts FROM deadlines WHERE {cond} ORDER BY due_day, id")]
+
+    def deadline_delete(self, deadline_id: int) -> None:
+        self._exec("DELETE FROM deadlines WHERE id=?", (deadline_id,))
+
+    def deadline_archive_past(self, today_iso: str, ts: int) -> int:
+        """Tarihi bugünden önce olanları arşive taşır; arşivde en yeni `DEADLINE_ARCHIVE_KEEP` kayıt kalır. Taşınan sayı döner."""
+        with self._lock:
+            n = self._exec("UPDATE deadlines SET archived_ts=? WHERE archived_ts IS NULL AND due_day<?", (ts, today_iso)).rowcount
+            self._exec("DELETE FROM deadlines WHERE archived_ts IS NOT NULL AND id NOT IN "
+                       "(SELECT id FROM deadlines WHERE archived_ts IS NOT NULL ORDER BY due_day DESC, id DESC LIMIT ?)",
+                       (DEADLINE_ARCHIVE_KEEP,))
+            return int(n or 0)
+
+    # -- kendi sabit saatlerin (şema 10) ----------------------------------------------------------
+    def anchor_add(self, label: str, start: str, end: str, days: str, ts: int) -> int:
+        from .anchors import MAX_ANCHORS, clean_days, validate
+        clean, s, e = validate(label, start, end)
+        with self._lock:
+            if int(self._all("SELECT COUNT(*) AS n FROM anchors")[0]["n"]) >= MAX_ANCHORS:
+                raise ValueError(f"En çok {MAX_ANCHORS} sabit saat tutulur. Önce birini sil.")
+            return int(self._exec("INSERT INTO anchors(label,start_hhmm,end_hhmm,days,created_ts) VALUES(?,?,?,?,?)",
+                                  (clean, s, e, clean_days(days), ts)).lastrowid)
+
+    def anchor_list(self) -> list[dict]:
+        return [{"id": r["id"], "label": r["label"], "start": r["start_hhmm"], "end": r["end_hhmm"], "days": r["days"]}
+                for r in self._all("SELECT id,label,start_hhmm,end_hhmm,days FROM anchors ORDER BY start_hhmm, id")]
+
+    def anchor_delete(self, anchor_id: int) -> None:
+        self._exec("DELETE FROM anchors WHERE id=?", (anchor_id,))
 
     # -- aklıma takılanlar (şema 7) ----------------------------------------------------
     def parked_add(self, text: str, ts: int) -> int:
@@ -585,7 +742,7 @@ class Store:
             try:
                 for table in ("source_events", "activity_intervals", "pc_on", "daily_summaries",
                               "focus_sessions", "reminder_history", "snooze_records", "tasks", "night_state",
-                              "daily_checkins", "notifications", "parked", "meta"):
+                              "daily_checkins", "notifications", "parked", "deadlines", "anchors", "meta"):
                     self._conn.execute(f"DELETE FROM {table}")  # tablo adları sabit listeden
                 self._conn.execute("COMMIT")
             except Exception:

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QFrame, QVBoxLayout
 
 from ...core.clock import from_epoch
 from ..widgets import Section, button, hbox, label
-from .common import Page
+from .common import Page, page_header
 
 _KIND = {"pre": "Gece", "due": "Gece", "late": "Gece", "nag": "Gece", "deadline": "Gece", "smart_break": "Mola",
          "eye": "Göz", "water": "Su", "walk": "Yürüyüş", "awareness": "Farkındalık", "focus_done": "Odak",
@@ -40,7 +40,7 @@ class NotificationsPage(Page):
     def __init__(self, ctx):
         super().__init__(ctx)
         self._sig = None
-        self.add(label("Bildirimler", "h1"))
+        self.add(page_header("Bildirimler", "Pera'nın sana gönderdiği tüm kartların kaydı. Okunmayanlar vurgulanır."))
         head = Section("Gelen kutusu", "Pera'nın gönderdiği bildirimler burada durur. Okunmamışlar vurgulanır; "
                                        "karta dokunmak ya da düğmeye basmak okundu sayar. Windows bildirimleri de burada görünür.")
         self.summary = label("", "dusk", wrap=True)

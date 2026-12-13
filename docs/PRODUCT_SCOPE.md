@@ -27,7 +27,8 @@ oturum kapatma ve Windows kapanışı hiçbir zaman engellenmez.
 ## Özellikler
 Genel bakış, kullanım, odak ve mola (akıllı mola, 20-20-20, su, görevler, bahçe), gece rutini,
 farkındalık anı, bağlama duyarlı maskot, veri dışa aktarma ve silme.
+4.27.0 (sahip onayı, K-45; hepsi varsayılan kapalı): tarayıcı eklentisi (site türü), kendi listene göre +18 sayımı (şifreli, yerel), dosya/panoyla arkadaş kartı (hesap ve bulut yok).
 
 ## Kapsam dışı
-Keylogger, ekran görüntüsü/kaydı, OCR, pencere başlığı/URL toplama, bulut eşitleme, uzaktan yönetim,
+Keylogger, ekran görüntüsü/kaydı, OCR, pencere başlığı/URL toplama (4.27.0 istisnası: tarayıcı eklentisi yalnızca site TÜRÜNÜ bildirir, adres göndermez; bkz. SECURITY.md), bulut eşitleme, uzaktan yönetim,
 gizli çalışma, uygulama kapatma/engelleme, mobil uygulama (şimdilik), otomatik güncelleme.

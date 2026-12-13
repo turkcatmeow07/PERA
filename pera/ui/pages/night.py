@@ -2,19 +2,22 @@ from __future__ import annotations
 
 import datetime as dt
 
-from PySide6.QtWidgets import QHBoxLayout, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout
 from PySide6.QtCore import Qt
 
 from ...core import sleepplan
+from ...core.navmap import PAGE_TABS
 from ...core.clock import day_bounds, fmt_duration, fmt_hhmm, from_epoch, parse_hhmm
 from ..inputs import TimeBox
-from ..widgets import Section, Toggle, button, hbox, label, setting_row, vbox, wrap
-from .common import Page
+from ..widgets import Section, TabHost, Toggle, button, hbox, label, setting_row, vbox, wrap
+from .common import Page, page_header
 
 _KIND = {"minutes": "Susturma", "today": "Bugünlük susturma", "postpone": "Kapanış ertelendi",
          "emergency": "Gece iptal edildi", "pass": "Haftalık hak kullanıldı", "grace": "Ek süre (gerekçeli)",
          "exit": "Pera'dan çıkış"}
 _DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+TABS = PAGE_TABS["night"]
+_MODES = [("Demir (hak yok, çıkmak zor)", "iron"), ("Sıkı (gerekçe ister)", "strict"), ("Yumuşak (gerekçe istemez)", "gentle")]
 
 
 def _kind_text(kind: str) -> str:
@@ -24,13 +27,16 @@ def _kind_text(kind: str) -> str:
 
 
 class NightPage(Page):
-    title = "Gece rutini"
+    title = "Gece"
 
     def __init__(self, ctx):
         super().__init__(ctx)
         s = ctx.settings
         sl, nt = s.get("sleep"), s.get("night")
-        self.add(label("Gece rutini", "h1"))
+        self._target = None                      # sekme panellerine yönlendirme (`add`)
+        self.add(page_header("Gece", "Yatış ve uyanış planın, gece kapanışı ve kapanışın nasıl işleyeceği."))
+        self.tabs = TabHost(TABS)
+        self.add(self.tabs)
 
         plan = Section("Uyku planı", "Yatmadan önceki son yarım saatte ekranı ve parlak ışığı azaltmak, uykuya hazırlanmayı kolaylaştırabilir. "
                                       "Uyanıştan 6 saat önce zorunlu kapanış saatidir: ertelenebilecek son an budur ve o saatte Pera bilgisayarı kapatır.")
@@ -59,7 +65,9 @@ class NightPage(Page):
         days_row.addStretch(1)
         plan.add(label("Hangi akşamlar", "muted"))
         plan.add(days_row)
+        self._target = self.tabs.panel(1)
         self.add(plan)
+        self._build_discipline(ctx)
 
         tonight = Section("Bu gece")
         self.tonight_text = label("", "muted", wrap=True)
@@ -76,11 +84,13 @@ class NightPage(Page):
                          button("Ertele", "", lambda: ctx.controller.open_postpone()),
                          button("Sustur", "", lambda: ctx.controller.open_snooze()), None, spacing=8))
         tonight.add(hbox(button("Haftalık özeti kopyala", "", lambda: ctx.controller.copy_weekly_summary()), None, spacing=8))
+        self._target = self.tabs.panel(0)
         self.add(tonight)
         links = Section("Bağlantılar", "Sabah uyanma hissin ile gece alışkanlıkların arasındaki ilişkiler. Yalnızca kendi kayıtların; neden-sonuç kanıtlamaz.")
         self.insights_text = label("", "muted", wrap=True)
         links.add(self.insights_text)
         links.add(hbox(button("Raporu yenile", "", lambda: self._load_insights()), None, spacing=8))
+        self._target = self.tabs.panel(2)
         self.add(links)
 
         beh = Section("Davranış", "Kapanış saatinde Pera önce sorar. Zorunlu kapanış saatinden (uyanıştan 6 saat önce) uyanışa kadar bilgisayar açık kalamaz: çalışıyorsa geri sayımla kapanır, bu saatlerde açarsan geri kapatılır.")
@@ -101,13 +111,14 @@ class NightPage(Page):
         self.sp_repeat.valueChanged.connect(lambda v: ctx.controller.set_setting("night", "repeat_min", v))
         self.sp_count.valueChanged.connect(lambda v: ctx.controller.set_setting("night", "countdown_s", v))
         beh.add(setting_row("Kapanış ve zorunlu kapanış", "Kapalıysa Pera hiçbir şekilde bilgisayarı kapatmaz. Uyku saatinde kapatmak gerekçe ister.", self.t_shutdown))
-        beh.add(setting_row("Gözcü", "Pera Görev Yöneticisi'nden kapatılırsa Windows görev zamanlayıcısı 5 dk içinde yeniden açar. Kapatmak gerekçe ister; gerekçeyle çıkışta aynı oturumda açmaz.", self.t_guard))
+        beh.add(setting_row("Gözcü", "Pera Görev Yöneticisi'nden kapatılırsa Windows görev zamanlayıcısı 1 dk içinde yeniden açar. Kapatmak gerekçe ister; gerekçeyle çıkışta aynı oturumda açmaz.", self.t_guard))
         beh.add(setting_row("Uyanış görevi", "Sabah bilgisayarı ilk açtığında tek net hedefini yazdırır; 10 dk sonra \"gerçekten kalktın mı\" diye sorar.", self.t_wake))
         beh.add(setting_row("Hedef uyku süresi", "Tahmini uyku borcu bu hedefe göre hesaplanır.", self.sp_target))
         beh.add(setting_row("Geri sayım süresi", "Yalnızca Şimdi kapat düğmesine bastığında (gönüllü kapanış) başlayan iptal süresi.", self.sp_count))
         beh.add(setting_row("Tekrarlayan yoklama", "Kapanıştan sonra hâlâ açıksan aralıklarla sorar; yok sayarsan seyrekleşir.", self.t_repeat))
         beh.add(setting_row("Yoklama aralığı", "", self.sp_repeat))
         beh.add(setting_row("Geç açılışta nazik hatırlatma", "Bilgisayar kapanış saatinden sonra açılırsa bir kez söyler.", self.t_late))
+        self._target = self.tabs.panel(1)
         self.add(beh)
 
         chk = Section("Hazırlık listesi", "Kapanış penceresinde görünür. Her satır bir madde.")
@@ -122,11 +133,57 @@ class NightPage(Page):
         self.hist_rows.setSpacing(8)
         hist.add(self.hist_rows)
         hist.add(hbox(button("Geçmişi temizle", "danger", self._clear_history), None))
+        self._target = self.tabs.panel(2)
         self.add(hist)
+        self._target = None
         self._load_insights()
         self.finish()
         self._plan_text()
         self._hist_sig = None
+
+    def add(self, item) -> None:
+        if getattr(self, "_target", None) is not None:
+            self._target.add(item)
+        else:
+            super().add(item)
+
+    def open_tab(self, name: str) -> bool:
+        return self.tabs.select_name(name)
+
+    # -- disiplin kipi (eskiden Ayarlar'daydı; gece kilidine ait olduğu için burada) ------------
+    def _build_discipline(self, ctx) -> None:
+        disc = Section("Disiplin kipi", "Sıkı kipte susturma, erteleme ve çıkış gerekçe ister. Demir kipte haftalık iptal hakkı da yoktur. "
+                                        "Uyku saatinde (zorunlu kapanış bölgesi) kip değiştirilemez; Görev Yöneticisi'nden sonlandırmayı Pera engellemez.")
+        self.mode = QComboBox()
+        for text, value in _MODES:
+            self.mode.addItem(text, value)
+        self.mode.setCurrentIndex(max(0, self.mode.findData(ctx.settings.get("discipline", "mode"))))
+        self.mode.setFixedWidth(220)
+        self.mode.currentIndexChanged.connect(self._mode_changed)
+        disc.add(setting_row("Kip", "Gece kapanışının ne kadar sıkı işleyeceğini belirler.", self.mode))
+        self.add(disc)
+
+    def _mode_changed(self, _i: int) -> None:
+        mode = self.mode.currentData()
+        current = self.ctx.settings.get("discipline", "mode")
+        if mode == current:
+            return
+        rank = {"gentle": 0, "strict": 1, "iron": 2}
+        if rank[mode] < rank[current]:
+            if not self.ctx.controller.guarded_toggle("discipline", "mode", mode, "Disiplin kipi"):
+                self._restore_mode(current)
+                return
+        elif mode == "iron":
+            if not self.ctx.controller.confirm("Demir kip", "Haftalık iptal hakkı ve ek süre olmaz; ilk 24 saat kipten çıkılamaz. Emin misin?",
+                                               "Demir kipe geç", True):
+                self._restore_mode(current)
+                return
+        self.ctx.controller.set_setting("discipline", "mode", mode)
+
+    def _restore_mode(self, mode: str) -> None:
+        self.mode.blockSignals(True)
+        self.mode.setCurrentIndex(max(0, self.mode.findData(mode)))
+        self.mode.blockSignals(False)
 
     # -- ayar bağlama ---------------------------------------------------------------------
     def _guard(self, toggle: Toggle, key: str, title: str, section: str = "night") -> None:
@@ -227,7 +284,9 @@ class NightPage(Page):
                                      f"({fmt_duration(report['active_s'])} aktif).{tail}")
         lo, _ = day_bounds(now.date() - dt.timedelta(days=6))
         killed = ctx.brain.kill_count(lo, int(now.timestamp()) + 1)
-        self.kill_text.setText(f"Son 7 günde Pera {killed} kez izinsiz kapatıldı." if killed else "")
+        down_min = ctx.brain.kill_downtime_s(lo, int(now.timestamp()) + 1) // 60
+        self.kill_text.setText((f"Son 7 günde Pera {killed} kez izinsiz kapatıldı; toplam yaklaşık {max(1, down_min)} dk kapalı kaldı.")
+                               if killed else "")
         trial = ctx.brain.trial_status(now)
         self.trial_text.setText(f"Deneme haftası: {trial['nights_left']} gece kaldı. Bu sürede zorunlu kapanış yalnızca uyarır, kapatmaz."
                                 if trial["active"] else "")

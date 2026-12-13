@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 from ..core import corner as geo
 from ..core import cornerview as cv
 from ..core import sozler
-from ..core.clock import to_epoch
+from ..core.clock import fmt_hhmm, from_epoch, to_epoch
 from ..logs import get_logger
 from ..paths import resource_path
 from . import fonts
@@ -116,6 +116,7 @@ class OriginalCard(QWidget):
 class CornerWindow(QWidget):
     """Köşe penceresi. `now_fn() -> datetime` güvenilir saati verir; `context_fn() -> dict` Pear'ın bağlamını (tam ekran vb.)."""
     moved_to = Signal(dict)            # sürükleyip bırakınca {corner, margin_x, margin_y, monitor}
+    distract_requested = Signal()      # "Dağıldım" dokunuşu (T11.0a); kaydı Controller yapar
 
     def __init__(self, brain, settings, store, now_fn: Callable, context_fn: Callable[[], dict] | None = None,
                  night_open_fn: Callable[[], bool] | None = None, rng=None):
@@ -131,7 +132,8 @@ class CornerWindow(QWidget):
         self.night_open_fn = night_open_fn or (lambda: False)
         fonts.load_fonts()
         self.view: cv.View = cv.hidden_view()
-        self._queue = self._build_queue(rng)
+        self._queue = self._build_queue(rng)                       # mola: dinlenme + çalışma sözleri
+        self._focus_queue = self._build_queue(rng, pools=("work",))  # odak: yalnızca çalışma sözleri (K-22)
         self.soz: sozler.Soz | None = None
         self._soz_ts: int | None = None
         self._session_key: tuple | None = None
@@ -143,6 +145,7 @@ class CornerWindow(QWidget):
         self._drag_moved = False
         self._hits: list[tuple[QRect, str, object]] = []
         self._purpose_cache: tuple[int | None, str] = (None, "")
+        self._flash: tuple[str, float] | None = None              # kısa geri bildirim: ("Not aldım", bitiş anı)
         self._parked: list[dict] = []
         self._card = OriginalCard()
         self._card.closed.connect(self._card_closed)
@@ -168,15 +171,42 @@ class CornerWindow(QWidget):
         self.refresh()
 
     # ---- veri ---------------------------------------------------------------------------------------
-    def _build_queue(self, rng) -> sozler.SozQueue:
+    def _build_queue(self, rng, pools=("rest", "work")) -> sozler.SozQueue:
         try:
-            return sozler.SozQueue(sozler.load(resource_path(SOZ_JSON)), rng)
+            return sozler.SozQueue(sozler.load(resource_path(SOZ_JSON), pools), rng)
         except Exception:
             log.exception("sözler yüklenemedi; söz gösterilmeyecek")
             return sozler.SozQueue([], rng)
 
     def _cfg(self) -> dict:
         return self.settings.get("corner")
+
+    def stage_anchor(self) -> tuple[tuple[int, int, int, int], str] | None:
+        """Pear'ın masa sahnesi için pencere dikdörtgeni (fiziksel px) ve köşe; pencere görünmüyorsa None."""
+        if not self.isVisible():
+            return None
+        g, dpr = self.frameGeometry(), self.devicePixelRatioF()
+        return (int(g.left() * dpr), int(g.top() * dpr), int((g.right() + 1) * dpr), int((g.bottom() + 1) * dpr)), str(self._cfg()["corner"])
+
+    def reset_purpose(self) -> None:
+        """Tek odak dışarıdan değişti (yakala kutusu): önbelleği düşür, bir sonraki çizimde yeniden oku."""
+        self._purpose_cache = (None, "")
+        self.update()
+
+    def flash(self, text: str, seconds: float = 2.5) -> None:
+        self._flash = (text, time.monotonic() + seconds)
+        self.update()
+
+    def toast_rect(self, size: tuple[int, int], reserve: tuple[int, int, int, int] | None = None) -> tuple[int, int] | None:
+        """Bildirim kartının sol-üst konumu (T11.1): pencerenin ekran ortasına bakan yanı; Pear dikdörtgeni (`reserve`) boş bırakılır.
+        Pencere görünmüyorsa None (kart eski sağ alt konumunda açılır)."""
+        if not self.isVisible():
+            return None
+        g = self.frameGeometry()
+        wr = (g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
+        area = geo.choose_area(self.areas(), hint_point=(g.center().x(), g.center().y())).rect
+        rect = geo.toast_stack(wr, [size], area, str(self._cfg()["corner"]), reserve=reserve)[0]
+        return None if rect is None else (rect[0], rect[1])
 
     def _reduce(self) -> bool:
         return bool(self.settings.get("ui", "reduce_motion"))
@@ -203,10 +233,17 @@ class CornerWindow(QWidget):
             ctx = self.context_fn() or {}
         except Exception:
             log.exception("bağlam okunamadı")
+        clock = fm.clock(now_ts)
+        fcfg = self.brain.settings.get("focus")
+        warn = tuple(level for level, name in ((300, "move_warn_5"), (60, "move_warn_1")) if fcfg.get(name, True))
+        end_text = ""
+        if clock is not None and not clock.in_move:
+            end_text = "Bitiş " + fmt_hhmm(from_epoch(now_ts + clock.focus_end_in_s))
         return cv.compute_view(
             kind=fm.state.kind if fm.running else "idle", remaining_s=fm.remaining(now_ts), progress=fm.progress(now_ts),
             last_done=fm.last_done, now_ts=now_ts, cfg=self._cfg(),
-            fullscreen=bool(ctx.get("fullscreen") or ctx.get("quiet")), night_card_open=bool(self.night_open_fn()))
+            fullscreen=bool(ctx.get("fullscreen") or ctx.get("quiet")), night_card_open=bool(self.night_open_fn()),
+            clock=clock, warn_levels=warn, end_text=end_text)
 
     # ---- ana adım -----------------------------------------------------------------------------------
     def refresh(self) -> None:
@@ -230,7 +267,7 @@ class CornerWindow(QWidget):
         self._parked = self.store.parked_list(limit=cfg["show_parked"]) if view.phase == "break" and cfg["show_parked"] > 0 else []
         self._apply_geometry(view)
         self._apply_opacity(cfg)
-        fast = (view.phase == "break" and cfg["breath"] and not self._reduce()) or (view.pulse and not self._reduce())
+        fast = ((view.phase == "break" and cfg["breath"]) or view.pulse or view.sub_alert == 2) and not self._reduce()
         interval = TICK_FAST_MS if fast else TICK_SLOW_MS
         if self._timer.interval() != interval:
             self._timer.setInterval(interval)
@@ -239,18 +276,23 @@ class CornerWindow(QWidget):
         self.update()
 
     def _update_break_content(self, view: cv.View, now_ts: int, cfg: dict) -> None:
-        """Söz: yalnızca molada; yeni molada hemen, sonra 120 sn'de bir döner (kart açıkken bekler)."""
-        if view.phase != "break" or not cfg["quotes"]:
-            self._session_key = None if view.phase != "break" else self._session_key
+        """Söz: molada (120 sn'de bir) ve odakta (300 sn'de bir, tek satır alanı; K-22). Yeni oturumda hemen; kart açıkken bekler."""
+        phase = view.phase
+        wanted = (phase == "break" and cfg["quotes"]) or (phase == "focus" and view.focus_quote)
+        if not wanted:
+            if phase not in ("break", "focus"):
+                self._session_key = None
             return
-        key = (self.brain.focus.state.session_id, self.brain.focus.state.start_ts)
+        key = (phase, self.brain.focus.state.session_id, self.brain.focus.state.start_ts)
         if key != self._session_key:
             self._session_key = key
             self._break_started = time.monotonic()
             self._soz_ts = None
             self._card.close()
-        if sozler.refresh_due(self._soz_ts, now_ts, card_open=self._card.isVisible()):
-            self.soz = self._queue.next()
+        interval = cv.quote_interval(phase, self._reduce())
+        due = (self._soz_ts is None) if interval is None else sozler.refresh_due(self._soz_ts, now_ts, interval, self._card.isVisible())
+        if due:
+            self.soz = (self._focus_queue if phase == "focus" else self._queue).next()
             self._soz_ts = now_ts
 
     def _card_closed(self) -> None:
@@ -294,10 +336,31 @@ class CornerWindow(QWidget):
         self._rect_sig = None                          # çözünürlük/monitör/ölçek/görev çubuğu değişti: konumu yeniden üret
         QTimer.singleShot(250, self.refresh)
 
+    def _focus_quote_fit(self, width: int) -> tuple[str, int]:
+        """Odak sözü: (en çok 2 satıra sığan metin, satır sayısı). Uzun söz sonu '…' ile kesilir; söz yoksa ("", 0)."""
+        if not (self.view.focus_quote and self.soz is not None):
+            return "", 0
+        fm = QFontMetrics(fonts.serif_font(11))
+        box = QRect(0, 0, width - 2 * PAD, 400)
+        limit = cv.FOCUS_QUOTE_MAX_LINES * fm.lineSpacing() + 2
+
+        def height(text: str) -> int:
+            return fm.boundingRect(box, int(Qt.TextFlag.TextWordWrap), text).height()
+        text = self.soz.text
+        if height(text) > limit:
+            cut = text
+            while len(cut) > 8 and height(cut + "…") > limit:
+                cut = cut[:-1]
+            text = cut.rstrip(" ,;:.-") + "…"
+        lines = max(1, min(cv.FOCUS_QUOTE_MAX_LINES, round(height(text) / max(1, fm.lineSpacing()))))
+        return text, lines
+
     def _content_height(self, view: cv.View) -> int:
-        if view.layout != "break":
-            return view.size[1]
-        return self._break_layout(view.size[0])["height"]
+        if view.layout == "break":
+            return self._break_layout(view.size[0])["height"]
+        if view.layout == "normal" and view.phase == "focus":
+            return cv.normal_height(bool(self._purpose()), self._focus_quote_fit(view.size[0])[1], bool(view.sub_text))
+        return view.size[1]
 
     def _apply_geometry(self, view: cv.View) -> None:
         width = view.size[0]
@@ -390,6 +453,8 @@ class CornerWindow(QWidget):
             self.refresh()
         elif kind == "orig" and self.soz is not None:
             self._open_card()
+        elif kind == "distract":
+            self.distract_requested.emit()
 
     def _open_card(self) -> None:
         if self._card.isVisible():
@@ -468,6 +533,10 @@ class CornerWindow(QWidget):
         p.drawRoundedRect(QRectF(left, y, right - left, thin), thin / 2, thin / 2)
         p.setBrush(accent)
         p.drawRoundedRect(QRectF(left, y, (right - left) * v.progress, thin), thin / 2, thin / 2)
+        for mark in v.marks:                     # hareket molası çentikleri (oturum modu)
+            x = left + (right - left) * mark
+            p.setBrush(_color(cv.GREEN if mark > v.progress else cv.BG, 0.9))
+            p.drawRect(QRectF(x - 0.75, y - 2, 1.5, thin + 4))
 
     def _paint_mini(self, p: QPainter, v: cv.View, accent: QColor, w: int, h: int) -> None:
         if v.show_time:
@@ -484,8 +553,23 @@ class CornerWindow(QWidget):
         p.setPen(_color(v.accent, 0.9))
         p.drawText(QRect(x, y, 140, 16), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), v.label.upper())
 
+    def _paint_distract(self, p: QPainter, v: cv.View, w: int) -> None:
+        """"Dağıldım" (T11.0a): odakta, normal boyutta sağ üstte küçük metin düğmesi. Tek dokunuş, kullanıcının beyanı."""
+        if v.phase != "focus":
+            return
+        now = time.monotonic()
+        flash = self._flash if self._flash and self._flash[1] > now else None
+        text = flash[0] if flash else "Dağıldım"
+        rect = QRect(w - PAD - 84, 9, 84, 20)
+        p.setFont(fonts.sans_font(10, weight=QFont.Weight.DemiBold))
+        p.setPen(_color(cv.TEXT, 0.9) if flash else _color(cv.DIM, 0.95))
+        p.drawText(rect, int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), text)
+        if not flash:
+            self._hits.append((rect, "distract", None))
+
     def _paint_normal(self, p: QPainter, v: cv.View, accent: QColor, w: int, h: int) -> None:
         self._label(p, v, PAD, 12)
+        self._paint_distract(p, v, w)
         if v.phase == "done":
             p.setFont(fonts.digit_font(34))
             p.setPen(accent)
@@ -495,24 +579,51 @@ class CornerWindow(QWidget):
             p.setPen(accent)
             p.drawText(QRect(PAD, 26, w - 2 * PAD, 54), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), v.time_text)
         purpose = self._purpose() if v.phase == "focus" else ""
+        sub_top, purpose_top, quote_top = cv.normal_tops(bool(purpose), bool(v.sub_text))
+        if v.sub_text and v.phase == "focus":
+            self._paint_sub(p, v, PAD, sub_top, w - 2 * PAD)
         if purpose:
             p.setFont(fonts.serif_font(12))
             p.setPen(_color(cv.TEXT, 0.9))
             fm = QFontMetrics(p.font())
-            p.drawText(QRect(PAD, 78, w - 2 * PAD, 18), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            p.drawText(QRect(PAD, purpose_top, w - 2 * PAD, 18), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                        fm.elidedText(purpose, Qt.TextElideMode.ElideRight, w - 2 * PAD))
+        quote, lines = self._focus_quote_fit(w) if v.phase == "focus" else ("", 0)
+        if quote:                                    # odakta söz (K-22): en çok 2 satır, sakin, tıklanmaz
+            p.setFont(fonts.serif_font(11))
+            p.setPen(_color(cv.TEXT, 0.7))
+            p.drawText(QRect(PAD, quote_top, w - 2 * PAD, lines * cv.FOCUS_QUOTE_LINE_H + 2), int(Qt.TextFlag.TextWordWrap), quote)
+
+    def _paint_sub(self, p: QPainter, v: cv.View, x: int, y: int, width: int, with_end: bool = True) -> None:
+        """Oturum modu alt satırı: \"Hareket molasına 24:10\". Son 5 dk yumuşak, son 1 dk belirgin yeşil (hareketi azaltta sabit)."""
+        if v.sub_alert == 2:
+            color = _color(cv.GREEN, cv.pulse_alpha(time.monotonic(), self._reduce()))
+        elif v.sub_alert == 1:
+            color = _color(cv.GREEN, 0.85)
+        else:
+            color = _color(cv.DIM)
+        weight = QFont.Weight.DemiBold if v.sub_alert else QFont.Weight.Normal
+        p.setFont(fonts.sans_font(10, weight=weight))
+        p.setPen(color)
+        p.drawText(QRect(x, y, width, 16), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), v.sub_text)
+        if with_end and v.end_text:
+            p.setFont(fonts.sans_font(10))
+            p.setPen(_color(cv.DIM, 0.8))
+            p.drawText(QRect(x, y, width, 16), int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), v.end_text)
 
     def _paint_break(self, p: QPainter, v: cv.View, accent: QColor, w: int, h: int) -> None:
         cfg = self._cfg()
         lay = self._break_layout(w)
         self._label(p, v, PAD, 12)
+        if v.sub_text:                               # hareket molası: donmuş odak süresi
+            self._paint_sub(p, v, PAD, 27, w // 2 - PAD, with_end=False)
         if v.show_time:
             p.setFont(fonts.digit_font(26))
             p.setPen(accent)
             p.drawText(QRect(w // 2, 6, w // 2 - PAD, 32), int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter), v.time_text)
         top = lay["block_top"]
         if lay["circle"]:
-            label, scale, opacity = cv.breath_state(time.monotonic() - self._break_started, self._reduce())
+            label, scale, opacity = cv.breath_state(time.monotonic() - self._break_started, self._reduce(), cfg["breath_pattern"])
             d = lay["circle"]
             cx, cy = PAD + d / 2, top + d / 2
             r = d / 2 * scale

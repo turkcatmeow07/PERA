@@ -327,6 +327,20 @@ def play_wav(data: bytes) -> bool:
         return False
 
 
+def animations_enabled() -> bool:
+    """Windows'ta \"Pencerelerde animasyon göster\" açık mı (SPI_GETCLIENTAREAANIMATION). Windows dışında ya da hata olursa True."""
+    if not IS_WINDOWS:
+        return True
+    try:
+        import ctypes
+        flag = ctypes.c_int(1)
+        if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(flag), 0):
+            return bool(flag.value)
+    except Exception:
+        log.exception("animasyon ayarı okunamadı")
+    return True
+
+
 # ---- Kaldırıcıyı başlatma ----------------------------------------------------------------
 
 def launch_uninstaller(path: str) -> bool:
@@ -346,6 +360,40 @@ def launch_uninstaller(path: str) -> bool:
         return True
     except (OSError, subprocess.SubprocessError) as exc:
         log.error("kaldırıcı başlatılamadı (%s)", type(exc).__name__)
+        return False
+
+
+def foreground_handle() -> int | None:
+    """Ön plandaki pencerenin tutamacı (yalnızca sayı; başlık/içerik okunmaz). Yakala kutusu kapanınca odağı geri vermek içindir."""
+    if not IS_WINDOWS:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        hwnd = user32.GetForegroundWindow()
+        return int(hwnd) if hwnd else None
+    except Exception:
+        log.exception("ön plan penceresi alınamadı")
+        return None
+
+
+def restore_foreground(handle: int | None) -> bool:
+    """Yakala kutusundan sonra odağı önceki pencereye iade eder (en iyi çaba; Windows kısıtlayabilir)."""
+    if not IS_WINDOWS or not handle:
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        user32.IsWindow.argtypes = [wintypes.HWND]
+        if not user32.IsWindow(wintypes.HWND(handle)):
+            return False
+        user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        return bool(user32.SetForegroundWindow(wintypes.HWND(handle)))
+    except Exception:
+        log.exception("ön plan penceresi geri verilemedi")
         return False
 
 
@@ -429,3 +477,40 @@ def acquire_single_instance(name: str):
         return handle
     except Exception:  # pragma: no cover
         return object()
+
+# ---- Windows DPAPI (şifreli yerel kayıt; +18 sayımı için, Tur 14) -----------------------------------
+def dpapi_protect(data: bytes) -> bytes | None:
+    """Veriyi geçerli Windows kullanıcısına bağlı şifreler. Windows dışında ya da hatada None (kalıcı yazılmaz)."""
+    return _dpapi(data, protect=True)
+
+
+def dpapi_unprotect(blob: bytes) -> bytes | None:
+    return _dpapi(blob, protect=False)
+
+
+def _dpapi(data: bytes, protect: bool) -> bytes | None:
+    if not IS_WINDOWS or not isinstance(data, (bytes, bytearray)):
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Blob(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+        crypt = ctypes.WinDLL("crypt32", use_last_error=True)
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        buf = ctypes.create_string_buffer(bytes(data), len(data))
+        src = Blob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+        out = Blob()
+        fn = crypt.CryptProtectData if protect else crypt.CryptUnprotectData
+        ok = fn(ctypes.byref(src), None, None, None, None, 0, ctypes.byref(out))
+        if not ok:
+            return None
+        try:
+            return ctypes.string_at(out.pbData, out.cbData)
+        finally:
+            kernel.LocalFree(out.pbData)
+    except Exception:  # pragma: no cover - Windows'a bağlı
+        return None
+

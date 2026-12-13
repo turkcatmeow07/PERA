@@ -12,8 +12,11 @@ from typing import Any, Callable
 
 from . import sleepplan
 from .clock import day_bounds, fmt_duration, fmt_hhmm, from_epoch, now_local, parse_hhmm, to_epoch
-from . import ifthen, tasklist
+from . import anchors, bedcount, comeback, daytype, deadlines, garden, ifthen, tasklist
 from .focus import FocusManager
+from .petlife import PetLife
+from .session import plan_session
+from . import sessionclock
 from .messages import MessageBook, backoff_minutes
 from .reminders import AwarenessWatcher, BreakAdvisor, ReminderGate
 from .settings import Settings
@@ -112,7 +115,8 @@ class Brain:
         self.gate = ReminderGate()
         self.advisor = BreakAdvisor()
         self.awareness = AwarenessWatcher()
-        self.focus = FocusManager(store, lambda: self.settings.get("focus"))
+        self.focus = FocusManager(store, self._focus_cfg)
+        self.petlife = PetLife(store, lambda: self.settings.get("pet"))      # Pear yaşamı (K-27): ihtiyaçlar, ruh hâli, yeme-içme, küsme, solma
         self.toast_visible = False
         self._next_nag: dt.datetime | None = None
         self._nag_ignored = 0
@@ -131,6 +135,7 @@ class Brain:
         self._walk_last_key: str | None = None
         self._brk_active = False
         self._killed_start = False
+        self.safe_mode = False          # çökme döngüsü algılandıysa True (core/crashguard.py)
         self._brk_total = 0
         self._brk_idle = 0
         self._break_verdict: bool | None = None
@@ -139,7 +144,61 @@ class Brain:
         self._last_active_ts: int | None = None
         self._last_active_saved = 0
         self._last_focus_kind: str | None = None
+        self._move_alert_key: int | None = None                  # hareket molası uyarıları: süren blok satırı
+        self._move_alert_fired: frozenset[int] = frozenset()     # bu blokta işlenen eşikler (300, 60)
         self._ifthen_pending: list[tuple[dict, int]] = []
+
+    # ---- Gün tipi (T10.1) ve sabit saatler (T10.7) -----------------------------------------------
+    @staticmethod
+    def _special_key(day: dt.date) -> str:
+        return f"daytype_special:{day.isoformat()}"
+
+    def special_day(self, now: dt.datetime | None = None) -> bool:
+        """Bugün "özel gün" olarak işaretli mi? Yalnızca o güne özel ve yerel."""
+        return self.store.get_meta(self._special_key((now or self.clock()).date())) == "1"
+
+    def set_special_day(self, on: bool, now: dt.datetime | None = None) -> None:
+        self.store.set_meta(self._special_key((now or self.clock()).date()), "1" if on else "0")
+
+    def day_profile(self, now: dt.datetime | None = None) -> daytype.DayProfile | None:
+        """Bugünün gün tipi değerleri; özellik kapalıysa None (hiçbir değer değişmez). Gece kilidine dokunmaz."""
+        now = now or self.clock()
+        return daytype.profile_for(self.settings.get("daytype"), now.date(), self.special_day(now))
+
+    def _focus_cfg(self) -> dict:
+        """Odak ayarları; gün tipi açıksa varsayılan odak süresi ve elle mola süresi o güne göre değişir."""
+        return daytype.apply_focus_cfg(self.settings.get("focus"), self.day_profile())
+
+    def plan_for_day(self, day: dt.date, now: dt.datetime | None = None) -> int:
+        """Günün odak planı (dk): kullanıcı yazdıysa o, yoksa gün tipinin planı (yalnızca bugün için), yoksa 0."""
+        stored = self.store.daily_checkin(day.isoformat()).get("plan_focus_min")
+        today = (now or self.clock()).date()
+        return daytype.plan_min(stored, self.day_profile(now) if day == today else None)
+
+    def anchor_blocks(self, now: dt.datetime | None = None) -> list[anchors.Block]:
+        now = now or self.clock()
+        return anchors.day_blocks(self.store.anchor_list(), now.date())
+
+    def effective_focus_min(self) -> int:
+        """Odak başlatılınca kullanılacak süre (gün tipi dahil)."""
+        return int(self._focus_cfg()["focus_min"])
+
+    def anchor_hint(self, now: dt.datetime | None = None) -> str:
+        """Odak sayfası boşta satırı: sabit saat bilgisi ve seçilen süre boşluğa sığmıyorsa nazik uyarı (engel yok)."""
+        now = now or self.clock()
+        blocks = self.anchor_blocks(now)
+        line = anchors.now_line(blocks, now.hour * 60 + now.minute)
+        if not line:
+            return ""
+        minute, mins = now.hour * 60 + now.minute, self.effective_focus_min()
+        if not anchors.focus_fits(blocks, minute, mins):
+            left = anchors.free_minutes_until_next(blocks, minute)
+            line += f"\nSıradaki sabit saate {left} dk var; {mins} dk'lık odak sığmıyor. Süreyi kısaltabilir ya da yine de başlatabilirsin."
+        return line
+
+    def anchor_line(self, now: dt.datetime | None = None) -> str:
+        now = now or self.clock()
+        return anchors.now_line(self.anchor_blocks(now), now.hour * 60 + now.minute)
 
     # ---- Zor gün (T4.2) -------------------------------------------------------------------
     HARD_DAY_BUDGET_FACTOR = 2          # zor günde mola/farkındalık hatırlatma bütçesi yarıya iner
@@ -245,7 +304,105 @@ class Brain:
         effects += self._trial_tick(now, now_ts, snap, snoozed)
         effects += self._awareness_tick(now, now_ts, snap, snoozed)
         effects += self._ifthen_tick(now, now_ts, snap, snoozed, effects)
+        effects += self._comeback_tick(now, now_ts, snap, snoozed)
+        effects += self._countdown_tick(now, now_ts, snap, snoozed)
+        effects += self._pet_tick(now, now_ts)
+        effects += self._move_alert_tick(now, now_ts)
         return effects
+
+    # ---- Hareket molası uyarıları (K-40) -----------------------------------------------------------------
+    def _move_alert_tick(self, now: dt.datetime, now_ts: int) -> list[Effect]:
+        """Hareket molasına son 5 ve 1 dk: kart, bildirim ya da pencere yok; yalnızca sakin bir ses (`move_alert`).
+
+        Köşe penceresindeki alt satırın vurgusu zaten kalan süreden türer. Eşikler blok başına bir kez işlenir; geç kalınmışsa
+        (uygulama sonradan açıldı, bilgisayar uyudu) sessizce atlanır. Uyku bölgesinde ses yok."""
+        clock = self.focus.clock(now_ts)
+        if clock is None or clock.in_move:
+            self._move_alert_key = None
+            return []
+        key = self.focus.state.session_id
+        if key != self._move_alert_key:
+            self._move_alert_key, self._move_alert_fired = key, frozenset()
+        cfg = self.settings.get("focus")
+        enabled = tuple(level for level, name in ((300, "move_warn_5"), (60, "move_warn_1")) if cfg[name])
+        due, self._move_alert_fired = sessionclock.due_alerts(clock.next_move_in_s, self._move_alert_fired, enabled)
+        if not due or not cfg["move_warn_sound"] or self.hard_zone(now):
+            return []
+        return [Effect("move_alert", {"level": min(due)})]
+
+    # ---- Pear yaşamı (Tur 9b) ----------------------------------------------------------------------
+    def _pet_tick(self, now: dt.datetime, now_ts: int) -> list[Effect]:
+        """İhtiyaçları ilerletir; Pear'ın kendi yeme-içme/küsme kararları Pear'a tepki olarak gider (kart/bildirim üretmez)."""
+        ctx = self.mascot_context(now, with_pet=False)
+        cues = self.petlife.tick(now_ts, ctx, now, mascot_on=bool(self.settings.get("mascot", "enabled")))
+        return [Effect("mascot_cue", {"cue": c}) for c in cues]
+
+    def pet_interact(self, now: dt.datetime | None = None) -> list[str]:
+        """Pear'a dokunuldu (okşama/tıklama): ilgi artar, küsmüşse barışır. Dönüş: Pear'a gönderilecek tepki adları."""
+        return self.petlife.interact(to_epoch(now or self.clock()))
+
+    def pet_move_skipped(self) -> None:
+        """Hareket molası atlandı: yalnızca art arda atlamalar sayılır (tek atlama hiçbir şey tetiklemez)."""
+        self.petlife.move_finished(completed=False)
+
+    # ---- Geri dönüş kartı (T8.2) ve yatış öncesi geri sayım (T8.5) ------------------------------
+    def comeback_goal(self, now: dt.datetime) -> str | None:
+        """Bugünün taban hedefi: ilk açık işin tabanı (yoksa metni); iş yoksa None."""
+        since = to_epoch(now.replace(hour=0, minute=0, second=0, microsecond=0))
+        plan = tasklist.plan_day(self.store.task_list(since, now.date().isoformat()), tasklist.today_limit(True))
+        first = plan.today_open[0] if plan.today_open else None
+        return tasklist.shown_text(first, True) if first else None
+
+    def _comeback_tick(self, now: dt.datetime, now_ts: int, snap, snoozed: bool) -> list[Effect]:
+        """Dün aksadıysa günde en çok bir kez, odak dışında, bölgede değilken tek kart. Seri/ceza yok; kapatılabilir ayar."""
+        if not self.settings.get("daily", "comeback") or self.focus.state.kind != "idle":
+            return []
+        day = now.date()
+        key = f"comeback:{day.isoformat()}"
+        if self.store.get_json(key, False):
+            return []
+        wake = parse_hhmm(self.settings.get("sleep", "wake")) or dt.time(7, 0)
+        if not comeback.due_now(now, wake) or not snap.user_active or self.hard_zone(now):
+            return []
+        yday = day - dt.timedelta(days=1)
+        lo, hi = day_bounds(yday)
+        pc_s = sum(max(0, min(e, hi) - max(b, lo)) for b, e in self.store.pc_on_rows(lo, hi))
+        needed = comeback.needs_comeback(garden.focus_minutes_for_day(self.store, yday), self.store.tasks_done_between(lo, hi),
+                                         pc_s, self.store.has_history_before(lo))
+        if not needed:
+            self.store.set_json(key, True)                      # bugün için karar verildi; tekrar hesaplanmaz
+            return []
+        if not self._allowed("comeback", now_ts, snap, snoozed):
+            return []                                           # kapı kapalıysa (kart açık vb.) sonra tekrar denenir
+        self.store.set_json(key, True)
+        title, body = comeback.card_text(self.comeback_goal(now))
+        return [self._toast("comeback", title, body, [("dismiss", "Tamam")], now_ts, 25)]
+
+    def _countdown_tick(self, now: dt.datetime, now_ts: int, snap, snoozed: bool) -> list[Effect]:
+        """Kullanıcının kendi koyduğu yatış öncesi süre/saatler (varsayılan kapalı). Odakta, uyku bölgesinde ve gece kapanış
+        penceresinde susar; saat penceresi kaçarsa eski kart gelmez. Pera ne yaptığını göremez: metin yalnızca saatten söz eder."""
+        cfg = self.settings.get("countdown")
+        if not any(cfg.get(f"{n}_on") for n in bedcount.ITEMS) or self.focus.state.kind == "focus":
+            return []
+        night, _status = self._night(now)
+        if self._zone_active(now, night) or now >= night.shutdown:
+            return []
+        key = f"countdown:{night.anchor.isoformat()}"
+        fired = {str(x) for x in (self.store.get_json(key, []) or [])}
+        due = bedcount.due_items(cfg, now, night.bedtime, fired)
+        if not due or not self._allowed("countdown", now_ts, snap, snoozed):
+            return []
+        item = due[0]
+        self.store.set_json(key, sorted(fired | {item}))
+        title, body = bedcount.card_text(item, now, night.bedtime)
+        return [self._toast("countdown", title, body, [("dismiss", "Tamam")], now_ts, 25)]
+
+    def deadlines_today(self, now: dt.datetime) -> tuple[list[dict], int]:
+        """Aktif sınav/teslimler ve bugünün toplam payı (dk). Tarihi geçenleri arşive taşır."""
+        today = now.date()
+        self.store.deadline_archive_past(today.isoformat(), to_epoch(now))
+        rows = self.store.deadline_list()
+        return rows, deadlines.today_share_total(rows, today)
 
     # ---- "Eğer X ise Y" niyet kartları (T4.3) --------------------------------------------------
     def _ifthen_tick(self, now: dt.datetime, now_ts: int, snap, snoozed: bool, effects: list[Effect]) -> list[Effect]:
@@ -328,11 +485,22 @@ class Brain:
                                 "timeout_s": timeout_s})
 
     def _focus_toast(self, done: str, now, now_ts, snap, snoozed) -> list[Effect]:
+        if done in ("block_done", "move_done"):
+            cue = Effect("mascot_cue", {"cue": "move_start" if done == "block_done" else "block_start"})
+            if done == "block_done":
+                extra = [Effect("mascot_cue", {"cue": c}) for c in self.petlife.move_started()]     # solma varsa toparlanma başlar
+            else:
+                self.petlife.move_finished(completed=True)
+                extra = []
+            return self._session_toast(done, now, now_ts, snap, snoozed) + [cue] + extra
         if not self._allowed(done, now_ts, snap, snoozed):
             return []
         if done == "focus_done":
-            minutes = self.settings.get("focus", "focus_min")
-            title, body = self.messages.pick("focus_done", now, minutes=minutes)
+            fcfg = self.settings.get("focus")
+            minutes = self.focus.last_focus_min or fcfg["focus_min"]
+            # Kısa (bölünmeyen) oturumda son mola aynı zamanda hareket molasıdır: mesaj "kalk, yürü, su iç" der (K-21).
+            move_msg = fcfg["move_break"] and not plan_session(minutes, fcfg).split
+            title, body = self.messages.pick("focus_done_move" if move_msg else "focus_done", now, minutes=minutes)
             actions = [("break", "Mola başlat"), ("focus", "Bir tur daha"), ("dismiss", "Kapat")]
             return [self._toast("focus_done", title, body, actions, now_ts, 40),
                     Effect("mascot_cue", {"cue": "done"})]
@@ -340,6 +508,18 @@ class Brain:
         pool = "break_done" if verdict is None else ("break_done_verified" if verdict else "break_done_busy")
         title, body = self.messages.pick(pool, now)
         return [self._toast("break_done", title, body, [("focus", "Odağı başlat"), ("dismiss", "Kapat")], now_ts, 30)]
+
+    def _session_toast(self, done: str, now, now_ts, snap, snoozed) -> list[Effect]:
+        """Oturum modu ara geçişleri: hareket molası başladı / yeni blok başladı. Metin hareketi ölçmez, öneri dilidir."""
+        kind = "move_break" if done == "block_done" else "move_done"
+        if not self._allowed(kind, now_ts, snap, snoozed):
+            return []
+        st = self.focus.state
+        # block_done: biten bloğun süresi; move_done: yeni başlayan bloğun süresi
+        minutes = self.focus.session.blocks[st.block_index] if done == "block_done" and self.focus.session else st.planned_s // 60
+        title, body = self.messages.pick(kind, now, minutes=minutes)
+        actions = [("skip_move", "Atla"), ("dismiss", "Tamam")] if kind == "move_break" else [("dismiss", "Tamam")]
+        return [self._toast(kind, title, body, actions, now_ts, 25)]
 
     # ---- Gece motoru -------------------------------------------------------------------------
     def _night_tick(self, now: dt.datetime, now_ts: int, snap, snoozed: bool) -> list[Effect]:
@@ -546,7 +726,8 @@ class Brain:
     # ---- Günlük ekran bütçesi -----------------------------------------------------------------
     def screen_limit_s(self, now: dt.datetime) -> int:
         cfg = self.settings.get("budget")
-        return int(cfg["weekend_min" if now.weekday() >= 5 else "weekday_min"]) * 60
+        base = int(cfg["weekend_min" if now.weekday() >= 5 else "weekday_min"])
+        return daytype.screen_limit_min(base, self.day_profile(now)) * 60
 
     def screen_today(self, now: dt.datetime | None = None) -> dict:
         now = now or self.clock()
@@ -753,7 +934,7 @@ class Brain:
         f = self.settings.get("focus")
         if not f["walk_after_meal"] or not snap.user_active:
             return []
-        if self.focus.running and self.focus.state.kind == "focus":
+        if self.focus.running and (self.focus.state.kind == "focus" or self.focus.in_session):
             return []
         if self._walk_hold_until and now < self._walk_hold_until:
             return []
@@ -903,6 +1084,14 @@ class Brain:
         self.store.log_reminder(ts, "pera_killed", "")
         self._killed_start = True
 
+    def kill_downtime_s(self, lo_ts: int, hi_ts: int) -> int:
+        """İzinsiz kapatmalarda Pera'nın kapalı kaldığı toplam süre (son canlı işaretinden yeniden açılışa; yaklaşık)."""
+        total = 0
+        for k in (self.store.get_json("kills", []) or []):
+            if isinstance(k, list) and len(k) == 2 and lo_ts <= int(k[0]) < hi_ts:
+                total += max(0, int(k[1]))
+        return total
+
     def kill_count(self, lo_ts: int, hi_ts: int) -> int:
         return sum(1 for k in (self.store.get_json("kills", []) or []) if isinstance(k, list) and lo_ts <= int(k[0]) < hi_ts)
 
@@ -938,7 +1127,8 @@ class Brain:
         if first:
             seconds = INTRUDER_COUNTDOWN_S if self._forced_mode == "intruder" else FORCED_COUNTDOWN_S
             if self._killed_start:
-                seconds = min(seconds, KILLED_COUNTDOWN_S)
+                if not self.safe_mode:          # çökme döngüsünde kısaltma yok (T13.2)
+                    seconds = min(seconds, KILLED_COUNTDOWN_S)
                 self._killed_start = False
         else:
             seconds = FORCED_RETRY_COUNTDOWN_S
@@ -970,8 +1160,8 @@ class Brain:
     # ---- Mola / su / göz / farkındalık --------------------------------------------------------
     def _break_tick(self, now, now_ts, snap, snoozed) -> list[Effect]:
         f = self.settings.get("focus")
-        if self.focus.running and self.focus.state.kind == "focus":
-            return []
+        if self.focus.running and (self.focus.state.kind == "focus" or self.focus.in_session):
+            return []                   # odakta ve bölünmüş oturumun hareket molasında Pera kendi hatırlatmalarını susturur
         out: list[Effect] = []
         checks = []
         if f["smart_break"]:
@@ -1211,18 +1401,32 @@ class Brain:
         return items
 
     # ---- Maskot bağlamı ------------------------------------------------------------------------
-    def mascot_context(self, now: dt.datetime | None = None) -> dict:
+    def mascot_context(self, now: dt.datetime | None = None, with_pet: bool = True) -> dict:
         now = now or self.clock()
         snap = self.activity.snapshot()
         info = self.night_info(now)
         stage = "none"
         if info.status == "active":
             stage = "due" if info.remaining_s <= 0 else ("pre" if info.remaining_s <= 3600 else "evening")
-        return {
+        ts = to_epoch(now)
+        st = self.focus.state
+        move = bool(self.focus.running and st.kind == "break" and st.move)
+        ctx = {
             "hour": now.hour, "wake_hour": parse_hhmm(self.settings.get("sleep", "wake")).hour,
-            "focus": self.focus.state.kind if self.focus.running else "idle",
+            "focus": st.kind if self.focus.running else "idle",
+            "notification": snap.notification,                              # Windows bildirim durumu (busy/fullscreen/presentation/ok ...)
+            "move": move,                                                   # oturum modunda hareket molası (Pear egzersiz yapar)
+            "move_left_s": self.focus.remaining(ts) if move else 999,
+            "move_elapsed_s": max(0, ts - st.start_ts) if move else 0,
+            "hard_day": self.hard_day(now),                                 # "Bugün zor bir gün": Pear sakin
+            "sleep_zone": self.hard_zone(now),                              # uyku/zorunlu kapanış bölgesi: Pear tepki vermez
             "afk_s": 0 if snap.user_active else snap.idle_s, "night": stage,
             "snoozed": info.snooze_until is not None, "quiet": snap.notification in ("presentation", "busy"),
             "fullscreen": snap.notification == "fullscreen",
             "continuous_min": self.advisor.continuous_s(to_epoch(now)) // 60,
         }
+        if with_pet:
+            pv = self.petlife.view(ctx, ts)
+            ctx.update({"pet_on": pv.on, "pet_mood": pv.mood, "wilt_level": pv.wilt_level, "sulking": pv.sulking,
+                        "sulk_left_s": pv.sulk_left_s, "games": pv.games and pv.on})
+        return ctx

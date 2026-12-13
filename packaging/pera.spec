@@ -20,9 +20,11 @@ a = Analysis(
     pathex=[str(ROOT)],
     datas=[
         (str(ROOT / "assets" / "pear" / "sprites"), "assets/pear/sprites"),
+        (str(ROOT / "assets" / "pear" / "props"), "assets/pear/props"),         # masa, sandalye, kitap, yiyecek-içecek vb. katman proplari (4.16.1; koda Tur 9–11'de bağlanır)
         (str(ROOT / "assets" / "brand" / "pera.ico"), "assets/brand"),
         (str(ROOT / "assets" / "fonts"), "assets/fonts"),                      # Anton (SIL OFL) + lisans dosyası
         (str(ROOT / "pera" / "data" / "sozler.json"), "pera/data"),            # Odak Köşesi sözleri
+        (str(ROOT / "extension"), "extension"),                                # tarayıcı eşlikçisi (4.27.0; kullanıcı elle yükler)
     ],
     hiddenimports=[],
     excludes=EXCLUDES,

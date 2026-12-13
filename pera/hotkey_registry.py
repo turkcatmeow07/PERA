@@ -99,8 +99,13 @@ class HotkeyRegistry:
         return False
 
 
-def default_hotkeys(on_focus: Callable[[], None]) -> HotkeyRegistry:
-    """Bu sürümde yalnızca Ctrl+Alt+P bağlıdır; N ve K kimlikleri Tur 7'de eklenecek."""
+def default_hotkeys(on_focus: Callable[[], None], on_capture: Callable[[], None] | None = None,
+                    on_corner: Callable[[], None] | None = None) -> HotkeyRegistry:
+    """Ctrl+Alt+P odak başlat/durdur; N aklıma takılanı yaz (yakala kutusu); K Odak Köşesi'ni göster/gizle (Tur 11)."""
     reg = HotkeyRegistry()
     reg.add(HotkeySpec("focus", "P", ID_FOCUS, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_P, on_focus))
+    if on_capture is not None:
+        reg.add(HotkeySpec("capture", "N", ID_CAPTURE, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_N, on_capture))
+    if on_corner is not None:
+        reg.add(HotkeySpec("corner", "K", ID_CORNER, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_K, on_corner))
     return reg

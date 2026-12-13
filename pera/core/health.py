@@ -41,7 +41,7 @@ def collect(brain, probe: Probe, now: dt.datetime, trusted=None) -> list[Check]:
     elif not s.get("guard", "enabled"):
         out.append(Check("Gözcü görevi", WARN, "Ayarlardan kapalı: Pera kapatılırsa kendiliğinden geri açılmaz."))
     elif probe.guard_exists():
-        out.append(Check("Gözcü görevi", OK, "Görev Zamanlayıcı'da 'Pera Guard' kurulu (5 dakikada bir kontrol)."))
+        out.append(Check("Gözcü görevi", OK, "Görev Zamanlayıcı'da 'Pera Guard' kurulu (dakikada bir kontrol)."))
     else:
         out.append(Check("Gözcü görevi", FAIL, "Kurulu değil. 'Gözcüyü yeniden kur' düğmesini dene."))
 

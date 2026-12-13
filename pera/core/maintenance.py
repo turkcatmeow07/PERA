@@ -49,3 +49,13 @@ def kind_text(kind: str) -> str:
         PORTABLE: "Bu kopya kurulu değil (taşınabilir). Klasörü silerek kaldırılır; Ayarlar > Uygulamalar'da görünmez.",
         DEV: "Bu, kurulmamış bir geliştirme kopyası; kaldırılacak kayıt yok.",
     }.get(kind, "")
+
+
+def cleanup_available(kind: str) -> bool:
+    """Temizleme (T13.5) kurulmamış (taşınabilir) kopya içindir; kurulu kopya normal kaldırıcıyı kullanır, geliştirme kopyasında kayıt yoktur."""
+    return kind == PORTABLE
+
+
+CLEANUP_TEXT = ("Klasörü silmeden önce \"Pera'yı temizle\"yi kullan: Windows ile başlama kaydını ve gözcü görevini siler, "
+                "yoksa klasör silinince bu kayıtlar yetim kalır. Çıkış sayılır: gerekçe ister, bekleme vardır ve kayda geçer. "
+                "Verilerin silinmez.")

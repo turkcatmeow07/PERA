@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QCheckBox, QHBoxLayout, QLineEdit, QRadioButton, 
 from ..activity import winapi
 from ..brand import APP_NAME
 from ..core import sleepplan
+from ..core.cornerview import night_breath_hint
 from ..core.clock import fmt_hhmm, parse_hhmm
 from ..core.snooze import EXIT_MIN_REASON_CHARS
 from .frame import Sheet
@@ -166,6 +167,9 @@ class ShutdownDialog(Sheet):
         self._ticker.timeout.connect(self._tick)
         self.root.addWidget(label(data["title"], "h1"))
         self.root.addWidget(label(data["body"], "muted", wrap=True))
+        ccfg = brain.settings.get("corner")
+        if self.mode == "offer" and ccfg.get("night_breath", True):          # isteğe bağlı nefes önerisi (T6.2); kart davranışı değişmez
+            self.root.addWidget(label(night_breath_hint(ccfg.get("breath_pattern", "4-6")), "small", wrap=True))
         self.checks: list[QCheckBox] = []
         state = brain.night_state(brain.night_info().night)
         if data["checklist"]:
@@ -295,8 +299,10 @@ class ExitDialog(Sheet):
 
     WAIT_S = 8
 
-    def __init__(self, brain, now: dt.datetime, parent=None, uninstall: bool = False):
-        super().__init__("Pera'yı kaldır" if uninstall else "Pera'dan çık", 500, parent=parent)
+    def __init__(self, brain, now: dt.datetime, parent=None, uninstall: bool = False, cleanup: bool = False):
+        uninstall = uninstall or cleanup
+        super().__init__("Pera'yı temizle" if cleanup else ("Pera'yı kaldır" if uninstall else "Pera'dan çık"), 500, parent=parent)
+        self.cleanup = cleanup
         self.brain, self.now, self.uninstall = brain, now, uninstall
         verb = "kaldırmak" if uninstall else "çıkmak"
         self.blocked = brain.exit_locked(now) or (uninstall and brain.hard_zone(now))
@@ -312,7 +318,9 @@ class ExitDialog(Sheet):
             self.root.addLayout(_buttons(self.keep))
             return
         info = brain.night_info(now)
-        if uninstall:
+        if cleanup:
+            lines = ["Windows ile başlama kaydı ve gözcü görevi silinir, Pera kapanır; sonra klasörü silebilirsin. Ayarların, günlüğün ve kayıtların silinmez."]
+        elif uninstall:
             lines = ["Pera bu bilgisayardan kaldırılır; hatırlatmalar ve gece kapanışı da biter. Ayarların, günlüğün ve kayıtların silinmez."]
         else:
             lines = ["Çıkarsan hatırlatmalar ve gece kapanışı bu oturum boyunca durur. Arka planda çalışmaya devam etmek daha iyi."]
@@ -328,7 +336,7 @@ class ExitDialog(Sheet):
         self.error = label("", "warn", wrap=True)
         self.root.addWidget(self.error)
         self.keep = button("Vazgeç" if uninstall else "Arka planda çalışsın", "primary")
-        self._quit_text = "Kaldır" if uninstall else "Çık"
+        self._quit_text = "Temizle" if cleanup else ("Kaldır" if uninstall else "Çık")
         self.quit = button(f"{self._quit_text} ({self._wait})", "danger")
         self.quit.setEnabled(False)
         self.keep.clicked.connect(self.reject)
@@ -669,9 +677,11 @@ class FocusReflectionDialog(Sheet):
         super().__init__("Odak tamamlandı", 460, parent=parent)
         self.text_value = ""
         self.root.addWidget(label("Ne yaptın? Bir cümle yeter; boş bırakıp geçebilirsin.", "muted", wrap=True))
+        self.root.addWidget(label("Kaynağı kapat (kitap, sekme, dosya) ve 2 dakika içinde ne hatırladığını yaz. "
+                                  "Bir sonraki odak başlarken \"kaldığın yer\" olarak karşına çıkar.", "small", wrap=True))
         self.entry = QLineEdit()
         self.entry.setMaxLength(140)
-        self.entry.setPlaceholderText("Örneğin: Raporun ilk bölümünü tamamladım.")
+        self.entry.setPlaceholderText("Örneğin: 2. bölümün sonundayım; sırada grafik var.")
         self.root.addWidget(self.entry)
         row = _buttons(button("Atla", "ghost", self.reject), button("Kaydet", "primary", self._save))
         self.root.addLayout(row)
@@ -690,3 +700,61 @@ class ConfirmDialog(Sheet):
         ok.clicked.connect(self.accept)
         cancel.clicked.connect(self.reject)
         self.root.addLayout(_buttons(cancel, ok))
+
+
+class PinDialog(Sheet):
+    """PIN kutusu. `confirm=False`: tek alan (doğrulama), `confirm=True`: yeni PIN + tekrar.
+    Doğrulamayı çağıran yapar (`check` geri çağrısı: pin → (tamam, kalan_bekleme_sn))."""
+
+    def __init__(self, title: str, message: str, check=None, confirm: bool = False, parent=None,
+                 forgot=None):
+        super().__init__(title, 420, parent=parent)
+        self._check, self._confirm = check, confirm
+        self.pin = ""
+        self.root.addWidget(label(message, "muted", wrap=True))
+        self.edit = QLineEdit()
+        self.edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.edit.setMaxLength(8)
+        self.edit.setPlaceholderText("PIN")
+        self.root.addWidget(self.edit)
+        self.edit2 = QLineEdit()
+        if confirm:
+            self.edit2.setEchoMode(QLineEdit.EchoMode.Password)
+            self.edit2.setMaxLength(8)
+            self.edit2.setPlaceholderText("PIN (tekrar)")
+            self.root.addWidget(self.edit2)
+        self.error = label("", "warn", wrap=True)
+        self.root.addWidget(self.error)
+        self.ok = button("Tamam", "primary")
+        cancel = button("Vazgeç", "ghost")
+        self.ok.clicked.connect(self._submit)
+        cancel.clicked.connect(self.reject)
+        self.edit.returnPressed.connect(self._submit)
+        items = [cancel, self.ok]
+        if forgot is not None:
+            f = button("PIN'i unuttum", "ghost")
+            f.clicked.connect(lambda: (forgot(), self.reject()))
+            items.insert(0, f)
+        self.root.addLayout(_buttons(*items))
+
+    def _submit(self) -> None:
+        text = self.edit.text()
+        if self._confirm:
+            from ..core import pin as pin_logic
+            if not pin_logic.valid_format(text):
+                self.error.setText(f"PIN {pin_logic.MIN_LEN}–{pin_logic.MAX_LEN} haneli rakamlardan oluşmalı.")
+                return
+            if text != self.edit2.text():
+                self.error.setText("İki PIN aynı değil.")
+                return
+        elif self._check is not None:
+            ok, wait = self._check(text)
+            if wait:
+                self.error.setText(f"Çok fazla yanlış deneme. {wait} sn bekle.")
+                return
+            if not ok:
+                self.error.setText("PIN yanlış.")
+                self.edit.clear()
+                return
+        self.pin = text
+        self.accept()

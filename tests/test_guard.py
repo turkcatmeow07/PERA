@@ -19,10 +19,10 @@ class TaskXmlTests(unittest.TestCase):
     def find(self, path):
         return self.root.find(path, NS)
 
-    def test_runs_pera_with_guard_flag_every_five_minutes(self):
+    def test_runs_pera_with_guard_flag_every_minute(self):
         self.assertEqual(self.find("t:Actions/t:Exec/t:Command").text, r"C:\Program Files\Pera & Co\Pera.exe")   # & kaçışlı
         self.assertEqual(self.find("t:Actions/t:Exec/t:Arguments").text, "--guard")
-        self.assertEqual(self.find("t:Triggers/t:TimeTrigger/t:Repetition/t:Interval").text, "PT5M")
+        self.assertEqual(self.find("t:Triggers/t:TimeTrigger/t:Repetition/t:Interval").text, "PT1M")
         self.assertEqual(self.find("t:Triggers/t:TimeTrigger/t:Repetition/t:StopAtDurationEnd").text, "false")
 
     def test_runs_on_battery_without_time_limit_and_without_admin(self):
@@ -72,9 +72,12 @@ class SyncPlanTests(unittest.TestCase):
         plan = guard.sync_plan
         self.assertEqual(plan(False, True, False, None, "x"), "none")                 # geliştirmede kurulmaz
         self.assertEqual(plan(True, True, False, None, "x"), "install")
-        self.assertEqual(plan(True, True, True, "x", "x"), "none")
-        self.assertEqual(plan(True, True, True, "eski", "x"), "install")              # exe taşındı: yenile
-        self.assertEqual(plan(True, False, True, "x", "x"), "remove")
+        key = guard.stored_key("x")
+        self.assertEqual(plan(True, True, True, key, "x"), "none")
+        self.assertEqual(plan(True, True, True, "x", "x"), "install")                 # eski kayıt (5 dk'lık görev): 1 dk'ya yenile
+        self.assertEqual(plan(True, True, True, guard.stored_key("x", 5), "x"), "install")
+        self.assertEqual(plan(True, True, True, "eski|1", "x"), "install")            # exe taşındı: yenile
+        self.assertEqual(plan(True, False, True, key, "x"), "remove")
         self.assertEqual(plan(True, False, False, None, "x"), "none")
 
 

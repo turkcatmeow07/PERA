@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLineEdit, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QInputDialog, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 from ...core import tasklist
 from ...core.clock import to_epoch
-from ..widgets import button, label
+from ..widgets import button, label, vbox, wrap
 
 MAX_WIDTH = 1080
 
@@ -47,6 +47,13 @@ class Page(QScrollArea):
 
     def refresh(self, force: bool = False) -> None:  # alt sınıflar doldurur
         pass
+
+
+def page_header(title: str, purpose: str = "") -> QWidget:
+    """Sayfa başlığı + tek cümlelik amaç satırı (\"bu sayfa ne işe yarar?\")."""
+    box = wrap(vbox(label(title, "h1"), label(purpose, "muted", wrap=True) if purpose else None, spacing=4))
+    box.setProperty("role", "page-header")
+    return box
 
 
 def clear_layout(lay) -> None:
@@ -92,7 +99,7 @@ class TaskPanel(QWidget):
         return bool(self.ctx.brain.hard_day(self.ctx.now()))
 
     def _plan(self):
-        tasks = self.ctx.store.task_list(self._since())
+        tasks = self.ctx.store.task_list(self._since(), self.ctx.now().date().isoformat())
         return tasks, tasklist.plan_day(tasks, tasklist.today_limit(self._hard_day()))
 
     def _add(self) -> None:
@@ -128,7 +135,7 @@ class TaskPanel(QWidget):
     def refresh(self, force: bool = False) -> None:
         _tasks, plan = self._plan()
         shown = list(plan.today_open) + list(plan.today_done) if self.mode == "today" else list(plan.backlog)
-        sig = [(t["id"], t["done_ts"] is not None) for t in shown] + [self._hard_day()]
+        sig = [(t["id"], t["done_ts"] is not None, t.get("floor_text")) for t in shown] + [self._hard_day()]
         if sig == self._sig and not force:
             return
         self._sig = sig
@@ -136,10 +143,17 @@ class TaskPanel(QWidget):
         for t in shown:
             row = QHBoxLayout()
             row.setSpacing(8)
-            cb = QCheckBox(t["text"])
+            hard = self._hard_day()
+            floor = str(t.get("floor_text") or "")
+            cb = QCheckBox(tasklist.shown_text(t, hard) + (f"   ·   taban: {floor}" if floor and not hard and self.mode == "today" else ""))
             cb.setChecked(t["done_ts"] is not None)
             cb.toggled.connect(lambda on, tid=t["id"]: self._toggle(tid, on))
             row.addWidget(cb, 1)
+            if self.mode == "today":
+                fb = button("Taban" if not floor else "Tabanı değiştir", "ghost")
+                fb.setToolTip("En kötü günde yapılacak minimum. Zor gün işaretliyken iş bu küçük hâliyle gösterilir.")
+                fb.clicked.connect(lambda _c=False, tid=t["id"], cur=floor: self._edit_floor(tid, cur))
+                row.addWidget(fb)
             rm = button("Sil", "ghost")
             rm.clicked.connect(lambda _c=False, tid=t["id"]: self._delete(tid))
             row.addWidget(rm)
@@ -152,6 +166,13 @@ class TaskPanel(QWidget):
             else:
                 text = "Bugün için görev yok. Küçük tut: üç tane yeter."
             self.rows.addWidget(label(text, "small"))
+
+    def _edit_floor(self, task_id: int, current: str) -> None:
+        text, ok = QInputDialog.getText(self, "Taban hedef", "En kötü günde yapılacak minimum (boş bırakırsan kaldırılır):",
+                                        QLineEdit.Normal, current)
+        if ok:
+            self.ctx.store.task_set_floor(task_id, text)
+            self._changed()
 
     def _toggle(self, task_id: int, on: bool) -> None:
         self.ctx.store.task_set_done(task_id, on, to_epoch(self.ctx.now()))

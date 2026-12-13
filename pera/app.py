@@ -18,20 +18,24 @@ from . import brand, paths
 from . import guard as pera_guard
 from .activity import winapi
 from .activity.service import ActivityService
+from .activity.webbridge import WebBridge
+from .core.webtrack import WebTracker
 from .core import exportdata
 from .core.brain import KILL_MAX_GAP_S, Brain, Effect
 from .core.weekly import build_weekly_summary
-from .core import health, integrity, maintenance
+from .core import backup, crashguard, friendcode, pin as pin_logic, webcat, health, integrity, maintenance
 from .core.clock import TrustedClock, day_bounds, fmt_duration, to_epoch
 from .core.settings import Settings
-from .core.store import Store
+from .core.store import SCHEMA_VERSION, Store
 from .logs import get_logger, setup_logging
 from .ui import dialogs, icons, theme
-from .core import chime
+from .core import chime, focusstats
 from .ui.context import Ctx
 from .ui.corner import CornerWindow
 from .ui.pet import PetWindow
 from .ui.toast import ToastWindow
+from .ui.capture import CaptureBox
+from .core import capture as capture_logic
 from .ui.traypanel import TrayPanel
 from .hotkey_registry import HotkeyRegistry, default_hotkeys
 from .hotkeys import HotkeyFilter
@@ -62,9 +66,12 @@ class Controller(QObject):
         self._night_card_open = False
         self._last_chime_done = None
         self._chime_wav: bytes | None = None
+        self._warn_wavs: dict[int, bytes] = {}
         self._corner_ctx: tuple[float, dict] = (0.0, {})
         self.tray: QSystemTrayIcon | None = None
         self._toast: ToastWindow | None = None
+        self.capture_box: CaptureBox | None = None
+        self._capture_prev: int | None = None
         self._toast_queue: list[dict] = []
         self._dialog_open = False
         self._forced_dlg: dialogs.ForcedShutdownDialog | None = None
@@ -76,6 +83,14 @@ class Controller(QObject):
         self._background = background
 
     # ---- başlatma -----------------------------------------------------------------------------
+    def _apply_os_motion(self) -> None:
+        """Windows'ta pencere animasyonları kapalıysa Pera de bir kez \"Sakin\" başlar (K-41). Kullanıcı sonradan değiştirebilir;
+        işaret konduktan sonra bir daha dokunulmaz."""
+        ui = self.settings.get("ui")
+        if ui.get("os_motion_checked"):
+            return
+        self.settings.update("ui", os_motion_checked=True, **({} if winapi.animations_enabled() else {"reduce_motion": True}))
+
     def start(self) -> None:
         self.apply_theme()
         first_run = not self.settings.get("setup_done")
@@ -85,15 +100,18 @@ class Controller(QObject):
             self.apply_theme()
         self.ctx.probe = self._make_probe()
         self.ctx.trusted = self.trusted
+        self._apply_os_motion()
         self._startup_integrity(first_run)
         self._startup_kill_check()
-        self.app.aboutToQuit.connect(lambda: self.store.set_meta("clean_exit", "1"))
+        self._startup_crash_check()
+        self._web_init()
+        self.app.aboutToQuit.connect(self._mark_clean_exit)
         self.window = MainWindow(self.ctx)
         self.window.setWindowIcon(icons.app_icon())
         self.window.close_requested.connect(self.hide_to_tray)
         self._build_tray()
         self.tray_panel = TrayPanel(self)
-        self.hotkeys = default_hotkeys(self.toggle_focus_hotkey)
+        self.hotkeys = default_hotkeys(self.toggle_focus_hotkey, self.open_capture, self.toggle_corner_hotkey)
         self.hotkeys.register_all()
         if self.hotkeys.any_registered():
             self._hotkey_filter = HotkeyFilter(self.hotkeys)
@@ -156,6 +174,8 @@ class Controller(QObject):
             self._sync_autostart()
         elif section == "guard":
             self._sync_guard()
+        elif section in ("web", "friends"):
+            self.apply_web()
         elif section == "mascot":
             if key == "enabled":
                 self._set_pet(bool(value))
@@ -223,6 +243,144 @@ class Controller(QObject):
         if 0 <= gap <= KILL_MAX_GAP_S:
             self.brain.record_kill(now, gap)
 
+    # ---- tarayıcı eklentisi köprüsü ve arkadaş kartı (Tur 14, K-45; hepsi varsayılan kapalı) ---------------------
+    def _web_init(self) -> None:
+        self.web = WebTracker(self.store, winapi.dpapi_protect, winapi.dpapi_unprotect)
+        self._web_bridge: WebBridge | None = None
+        self.apply_web()
+
+    def apply_web(self) -> None:
+        """Ayara göre köprüyü başlatır/durdurur; +18 kapalıysa şifreli kayıtları siler."""
+        cfg = self.settings.get("web")
+        self.web.adult_enabled = bool(cfg["enabled"] and cfg["adult_level"] == "count")
+        if not self.web.adult_enabled:
+            self.web.clear_adult()
+        bridge = self._web_bridge
+        if bridge is not None and (not cfg["enabled"] or bridge.port != cfg["port"] or bridge.token != cfg["token"]):
+            bridge.stop()
+            self._web_bridge = bridge = None
+        if cfg["enabled"] and bridge is None:
+            if not cfg["token"]:
+                import secrets
+                self.settings.update("web", token=secrets.token_hex(16))
+                self.settings.save()
+                cfg = self.settings.get("web")
+            bridge = WebBridge(cfg["port"], cfg["token"], lambda cat: self.web.push(cat, int(time.time())))
+            if bridge.start():
+                self._web_bridge = bridge
+            else:
+                self.notify("Tarayıcı köprüsü başlatılamadı (bağlantı noktası dolu olabilir). Ayarlar › Takip ve gizlilik'ten başka bir numara dene.")
+
+    def _web_step(self, now: dt.datetime) -> None:
+        """Köprüden gelen türleri işler; en çok 15 sn'de bir kaydeder, günde bir eski kayıtları siler."""
+        if self._ticks % 15:
+            return
+        day = now.date().isoformat()
+        self.web.drain(day)
+        self.web.save()
+        if self._ticks % 3600 == 0:
+            self.web.purge_old(day)
+
+    def web_today_text(self) -> str:
+        day = self.trusted.now().date().isoformat()
+        secs = self.web.today(day)
+        return webcat.summary_text(secs, include_adult=self.web.adult_enabled)
+
+    def friend_values(self) -> dict:
+        """Kartta paylaşılacak sayılar (yalnızca seçilenler)."""
+        fr = self.settings.get("friends")
+        now = self.trusted.now()
+        out: dict = {}
+        lo, _ = day_bounds(now.date() - dt.timedelta(days=6))
+        hi = to_epoch(now) + 1
+        if fr["share_focus"]:
+            rows = [r for r in self.store.focus_rows(lo, hi) if r.get("status") != "running"]
+            out["focus_min_week"] = int(sum(max(0, (r.get("end_ts") or 0) - r["start_ts"]) for r in rows
+                                            if r.get("kind") in ("focus", "focus_part")) // 60)
+        if fr["share_tasks"]:
+            out["tasks_done_week"] = int(self.store.tasks_done_between(lo, hi))
+        return out
+
+    def friend_card_text(self) -> str:
+        fr = self.settings.get("friends")
+        if not fr["self_id"]:
+            self.settings.update("friends", self_id=friendcode.new_id())
+            self.settings.save()
+            fr = self.settings.get("friends")
+        return friendcode.make_card(fr["self_id"], fr["nick"], self.friend_values(), to_epoch(self.trusted.now()))
+
+    def copy_friend_card(self) -> None:
+        try:
+            text = self.friend_card_text()
+        except friendcode.CardError as exc:
+            self.notify(str(exc))
+            return
+        QApplication.clipboard().setText(text)
+        self.notify("Kartın panoya kopyalandı. Arkadaşına gönder; yalnızca seçtiğin sayılar içinde.")
+
+    def add_friend_from_clipboard(self) -> None:
+        try:
+            card = friendcode.parse_card(QApplication.clipboard().text())
+            friends = friendcode.add_friend(self.friends_list(), card, self.settings.get("friends")["self_id"])
+        except friendcode.CardError as exc:
+            self.notify(str(exc))
+            return
+        self.store.set_json("friends", friends)
+        self.settings_changed.emit()
+        self.notify(f"{card['nick']} eklendi.")
+
+    def friends_list(self) -> list[dict]:
+        items = self.store.get_json("friends", []) or []
+        return [f for f in items if isinstance(f, dict) and isinstance(f.get("id"), str) and isinstance(f.get("nick"), str)]
+
+    def remove_friend(self, friend_id: str) -> None:
+        self.store.set_json("friends", [f for f in self.friends_list() if f["id"] != friend_id])
+        self.settings_changed.emit()
+
+    def regenerate_web_token(self) -> None:
+        import secrets
+        self.settings.update("web", token=secrets.token_hex(16))
+        self.settings.save()
+        self.apply_web()
+        self.settings_changed.emit()
+        self.notify("Yeni anahtar üretildi; eklenti ayarlarına yeniden yapıştır.")
+
+    def copy_web_token(self) -> None:
+        tok = self.settings.get("web")["token"]
+        if not tok:
+            self.notify("Önce tarayıcı eklentisini aç.")
+            return
+        QApplication.clipboard().setText(tok)
+        self.notify("Anahtar panoya kopyalandı; eklenti ayarlarına yapıştır.")
+
+    def _startup_crash_check(self) -> None:
+        """Çökme döngüsü (T13.2): üst üste beklenmedik kapanmalar varsa güvenli mod; dosya veritabanından ayrıdır."""
+        path = paths.data_dir() / "starts.json"
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            text = None
+        now_ts = to_epoch(self.trusted.now())
+        entries = crashguard.record_start(crashguard.parse(text), now_ts)
+        self._crash_entries = entries
+        self.brain.safe_mode = crashguard.loop_detected(entries, now_ts)
+        self._write_starts()
+        if self.brain.safe_mode:
+            log.error("çökme döngüsü algılandı; güvenli mod")
+            self._start_notes.append("Pera üst üste beklenmedik kapandı. Güvenli moddayım: kapanış geri sayımı kısaltılmayacak. "
+                                     "Sorun sürerse Sistem sağlığından hata raporunu gönder.")
+
+    def _write_starts(self) -> None:
+        try:
+            (paths.data_dir() / "starts.json").write_text(crashguard.dump(self._crash_entries), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _mark_clean_exit(self) -> None:
+        self.store.set_meta("clean_exit", "1")
+        self._crash_entries = crashguard.record_clean_exit(getattr(self, "_crash_entries", []))
+        self._write_starts()
+
     def _clock_tamper_notice(self, now: dt.datetime) -> None:
         self.store.log_reminder(to_epoch(now), "clock_tamper", "")
         self.notify("Windows saati geri alınmış görünüyor; Pera son bilinen saatten devam ediyor.")
@@ -263,6 +421,16 @@ class Controller(QObject):
             pass
         QApplication.clipboard().setText(health.report_text(checks, brand.APP_VERSION, tail))
         self.notify("Sağlık raporu panoya kopyalandı.")
+
+    def copy_pear_report(self) -> None:
+        """Pear görünürlük raporu (T12.1): tam ekran uygulamada Pear görünmüyorsa nedenini bulmak için. Yalnızca durum kodları ve pencere
+        SINIF adı; başlık/içerik yok."""
+        if self.pet is None:
+            text = ("Pear görünürlük raporu\nPear şu anda kapalı. Pear sayfasından açıp bir uygulamayı tam ekran yaptıktan sonra raporu yeniden kopyala.")
+        else:
+            text = self.pet.visibility_report(brand.APP_VERSION)
+        QApplication.clipboard().setText(text)
+        self.notify("Pear raporu panoya kopyalandı.")
 
     def test_notification(self) -> None:
         if self.tray and QSystemTrayIcon.supportsMessages() and self.settings.get("notifications", "mode") != "card":
@@ -312,13 +480,13 @@ class Controller(QObject):
             exe = sys.executable
             plan = pera_guard.sync_plan(bool(getattr(sys, "frozen", False)), bool(self.settings.get("guard", "enabled")),
                                         winapi.guard_task_exists(pera_guard.GUARD_TASK_NAME),
-                                        self.store.get_meta("guard_exe"), exe)
+                                        self.store.get_meta("guard_exe"), exe, pera_guard.GUARD_INTERVAL_MIN)
             if plan == "install":
                 xml = paths.data_dir() / "guard_task.xml"
-                xml.write_text(pera_guard.build_task_xml(exe), encoding="utf-16")
+                xml.write_text(pera_guard.build_task_xml(exe, pera_guard.GUARD_INTERVAL_MIN), encoding="utf-16")
                 try:
                     if winapi.guard_task_install(str(xml), pera_guard.GUARD_TASK_NAME):
-                        self.store.set_meta("guard_exe", exe)
+                        self.store.set_meta("guard_exe", pera_guard.stored_key(exe))
                 finally:
                     xml.unlink(missing_ok=True)
             elif plan == "remove":
@@ -348,10 +516,11 @@ class Controller(QObject):
             self.tray.showMessage(brand.APP_NAME, "Arka planda çalışmaya devam ediyor. Simgeden açabilirsin.",
                                   QSystemTrayIcon.MessageIcon.Information, 4000)
 
-    def go(self, page: str) -> None:
+    def go(self, page: str, tab: str | None = None) -> None:
+        """Sayfayı (ve isteğe bağlı sekmeyi) açar: derin bağlantı."""
         self.show_window()
         if self.window:
-            self.window.show_page(page)
+            self.window.show_page(page, tab)
 
     def _build_tray(self) -> None:
         if not QSystemTrayIcon.isSystemTrayAvailable():
@@ -398,12 +567,66 @@ class Controller(QObject):
             self.show_window()
 
     def toggle_focus_hotkey(self) -> None:
-        if self.brain.focus.running and self.brain.focus.state.kind == "focus":
+        fm = self.brain.focus
+        if fm.running and fm.state.kind == "break" and fm.state.move:
+            self.skip_move_break()            # hareket molasında kısayol: sıradaki bloğa geç
+        elif fm.running and fm.state.kind == "focus":
             self.stop_focus()
         else:
             self.start_focus(None)
         if self.tray_panel and self.tray_panel.isVisible():
             self.tray_panel.refresh()
+
+    # ---- Yakala kutusu ve köşe kısayolları (Tur 11) ------------------------------------------------------
+    def open_capture(self, mode: str = "park") -> None:
+        """`Ctrl+Alt+N`: küçük, odak alan kutu; Enter kaydeder, Esc vazgeçer; kapanınca odak önceki pencereye döner."""
+        if self.capture_box is None:
+            self.capture_box = CaptureBox()
+            self.capture_box.submitted.connect(self._capture_submitted)
+            self.capture_box.closed.connect(self._capture_closed)
+        if self.capture_box.isVisible():
+            self.capture_box.finish()
+            return
+        self._capture_prev = winapi.foreground_handle()          # yalnızca tutamaç sayısı; başlık/içerik okunmaz
+        self.capture_box.open_at_center(mode, can_purpose=self.brain.focus.running and self.brain.focus.state.kind == "focus")
+
+    def _capture_submitted(self, mode: str, text: str) -> None:
+        fm = self.brain.focus
+        ok, why = capture_logic.can_save(text, mode, fm.running and fm.state.kind == "focus")
+        if not ok:
+            self.capture_box.show_note(why)
+            return
+        try:
+            if mode == "park":
+                self.store.parked_add(text, to_epoch(self.trusted.now()))
+            else:
+                self.store.focus_set_purpose(fm.state.session_id, text)
+                if self.corner:
+                    self.corner.reset_purpose()
+        except ValueError as exc:                                  # ParkedFull (en çok 50): kullanıcıya söylenir, kayıt silinmez
+            self.capture_box.show_note(str(exc) or "Liste dolu.")
+            return
+        if self.corner:
+            self.corner.flash(capture_logic.ack(mode))
+            self.corner.refresh()
+        if self.window:
+            self.window.refresh_current(True)
+        self.capture_box.finish()
+
+    def _capture_closed(self) -> None:
+        winapi.restore_foreground(self._capture_prev)
+        self._capture_prev = None
+
+    def toggle_corner_hotkey(self) -> None:
+        """`Ctrl+Alt+K`: Odak Köşesi'ni göster/gizle (ayarı değiştirir; kapalıyken odak başlasa da çıkmaz)."""
+        on = bool(self.settings.get("corner", "enabled"))
+        self.set_setting("corner", "enabled", not on)
+        self.notify("Odak Köşesi gizlendi (Ctrl+Alt+K ile geri gelir)." if on else "Odak Köşesi açıldı.")
+
+    def _corner_distract(self) -> None:
+        count = self.record_distraction()
+        if self.corner:
+            self.corner.flash("Not aldım" if count else "Not aldım")
 
     # ---- Odak Köşesi ---------------------------------------------------------------------------------------
     def _start_corner(self) -> None:
@@ -412,6 +635,7 @@ class Controller(QObject):
             self.corner = CornerWindow(self.brain, self.settings, self.store, self.trusted.now,
                                        context_fn=self._corner_context, night_open_fn=self._night_open)
             self.corner.moved_to.connect(self._corner_moved)
+            self.corner.distract_requested.connect(self._corner_distract)
             self.corner.start()
         except Exception as exc:
             log.exception("Odak Köşesi başlatılamadı")
@@ -453,6 +677,23 @@ class Controller(QObject):
             self._chime_wav = chime.make_wav()
         winapi.play_wav(self._chime_wav)
 
+    def preview_move_alert(self, level: int) -> None:
+        """Ayarlardaki \"Dinle\" düğmesi: uyarı sesini önizler. Kullanıcının kendi isteğidir; bağlam kuralları uygulanmaz."""
+        wav = self._warn_wavs.get(level)
+        if wav is None:
+            wav = self._warn_wavs[level] = chime.make_warn_wav(level)
+        winapi.play_wav(wav)
+
+    def _play_move_alert(self, level: int) -> None:
+        """Hareket molasına son 5/1 dk: sakin kısa ses (K-40). Sunumda ve tam ekran oyunda çalmaz; kart/bildirim açılmaz."""
+        ctx = self._corner_context()
+        if ctx.get("fullscreen") or ctx.get("quiet"):
+            return
+        wav = self._warn_wavs.get(level)
+        if wav is None:
+            wav = self._warn_wavs[level] = chime.make_warn_wav(level)
+        winapi.play_wav(wav)
+
     # ---- maskot ----------------------------------------------------------------------------------------------
     def _set_pet(self, on: bool) -> None:
         if on:
@@ -460,6 +701,7 @@ class Controller(QObject):
                 if self.pet is None:
                     self.pet = PetWindow(self.brain, self.settings)
                     self.pet.failed.connect(self._pet_failed)
+                    self.pet.set_anchor_provider(self._pet_anchor)
                 self.pet.start()
             except Exception as exc:
                 log.exception("maskot başlatılamadı")
@@ -479,6 +721,10 @@ class Controller(QObject):
             self.act_pet.blockSignals(True)
             self.act_pet.setChecked(on)
             self.act_pet.blockSignals(False)
+
+    def _pet_anchor(self):
+        """Pear'ın masa sahnesi için Odak Köşesi konumu ((sol, üst, sağ, alt) fiziksel px, köşe) ya da None."""
+        return self.corner.stage_anchor() if self.corner else None
 
     def _pet_failed(self, detail: str) -> None:
         """Maskot çalışma sırasında hata verirse sessizce takılı kalmasın."""
@@ -508,6 +754,7 @@ class Controller(QObject):
                 self._clock_tamper_notice(now)
             self.handle(effects)
             self._maybe_chime(now)
+            self._web_step(now)
             if self.window and self.window.isVisible():
                 # Sayfalar kendi ağır grafiklerini 10 sn önbellekler; sayaçlar
                 # 1 sn'de tazelenir. Arayüzü yalnızca görünürken güncelle.
@@ -554,9 +801,11 @@ class Controller(QObject):
                 self.show_wake(e.data)
             elif e.kind == "mascot_cue" and self.pet:
                 self.pet.cue(e.data["cue"])
+            elif e.kind == "move_alert":
+                self._play_move_alert(int(e.data.get("level", 300)))
 
     # Bilgi amaçlı bildirimler: "Yalnız Windows" kipinde Pera kartı açılmaz (düğmesi gerekenler yine kartla gelir).
-    INFO_ONLY_KINDS = frozenset({"eye", "walk", "night_report", "break_done", "awareness_info", "screen", "ifthen"})
+    INFO_ONLY_KINDS = frozenset({"eye", "walk", "night_report", "break_done", "awareness_info", "screen", "ifthen", "move_done", "comeback", "countdown"})
 
     def show_toast(self, data: dict) -> None:
         kind = data.get("kind")
@@ -579,7 +828,22 @@ class Controller(QObject):
         self._toast = toast
         self._toast_nid = data.get("nid")
         self.brain.toast_visible = True
-        toast.present()
+        toast.present(self._toast_pos(toast))
+
+    def _toast_pos(self, toast) -> tuple[int, int] | None:
+        """Kart Odak Köşesi açıkken onun ekran ortasına bakan yanına, Pear'a binmeden yerleşir (T11.1); yoksa eski sağ alt."""
+        if self.corner is None:
+            return None
+        try:
+            toast.adjustSize()
+            reserve = None
+            if self.pet is not None and self.pet.isVisible():
+                g = self.pet.frameGeometry()
+                reserve = (g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
+            return self.corner.toast_rect((toast.width(), toast.height()), reserve)
+        except Exception:
+            log.exception("bildirim konumu hesaplanamadı")
+            return None
 
     # ---- Windows bildirimi + gelen kutusu ------------------------------------------------------------
     def _send_native(self, data: dict) -> None:
@@ -646,6 +910,8 @@ class Controller(QObject):
             self.open_snooze()
         elif action == "break":
             self.start_break()
+        elif action == "skip_move":
+            self.skip_move_break()
         elif action == "focus":
             self.start_focus(None)
         if self._toast_queue and not self._dialog_open:
@@ -712,16 +978,42 @@ class Controller(QObject):
         self.show_shutdown(self.brain.manual_shutdown_prompt(self.trusted.now()).data)
 
     # ---- kullanıcı eylemleri ------------------------------------------------------------------------------------
-    def start_focus(self, minutes: int | None, purpose: str = "") -> None:
-        self.brain.focus.start_focus(to_epoch(self.trusted.now()), minutes, purpose)
+    def start_focus(self, minutes: int | None, purpose: str = "", start_delay_s: int | None = None) -> None:
+        ts = to_epoch(self.trusted.now())
+        note = self._resume_note_to_show(ts)
+        self.brain.focus.start_focus(ts, minutes, purpose, start_delay_s)
+        if note:
+            self.show_toast({"kind": "info", "title": "Kaldığın yer", "body": note[1], "actions": [("dismiss", "Tamam")],
+                             "timeout_s": 10})
+            self.store.set_meta("resume_note_shown", str(note[0]))
         if self.window:
             self.window.refresh_current(True)
+
+    def _resume_note_to_show(self, ts: int) -> tuple[int, str] | None:
+        """Yeni odak başlarken, Pera penceresi kapalıysa son oturumdan "kaldığın yer" notunu bir kez göster (Tur 7, T7.3).
+        Pencere açıksa Odak sayfasında zaten görünür. Not metni günlüğe yazılmaz."""
+        if self.window is not None and self.window.isVisible():
+            return None
+        latest = self.store.latest_reflection(ts - focusstats.RESUME_NOTE_MAX_AGE_S)
+        if latest is None or self.store.get_meta("resume_note_shown") == str(latest["id"]):
+            return None
+        text = focusstats.resume_note(latest, ts, self.store.focus_rows(latest["ts"], ts + 1))
+        return (latest["id"], text) if text else None
+
+    def record_distraction(self) -> int | None:
+        """"Dağıldım" dokunuşu (kullanıcının beyanı). Yeni sayı ya da None (odakta değil / çift dokunuş)."""
+        count = self.brain.focus.record_distraction(to_epoch(self.trusted.now()))
+        if self.window:
+            self.window.refresh_current(True)
+        return count
 
     def open_focus_reflection(self) -> None:
         session_id = self.brain.focus.last_completed_session_id
         if session_id is None or self._dialog_open:
             return
         self._dialog_open = True
+        if self.pet:
+            self.pet.cue("writing")                  # kapanış notu kutusu açık: Pear de yazar (09 §6)
         try:
             dlg = dialogs.FocusReflectionDialog(parent=self.window)
             if dlg.run(self.window) and dlg.text_value:
@@ -733,6 +1025,13 @@ class Controller(QObject):
 
     def stop_focus(self) -> None:
         self.brain.focus.stop(to_epoch(self.trusted.now()))
+        if self.window:
+            self.window.refresh_current(True)
+
+    def skip_move_break(self) -> None:
+        """Hareket molasını atla: sıradaki blok hemen başlar (tuş/fare hiçbir zaman engellenmez)."""
+        if self.brain.focus.skip_move_break(to_epoch(self.trusted.now())):
+            self.brain.pet_move_skipped()               # yalnızca art arda atlamalar sayılır (Pear küsmesi, 10 §7)
         if self.window:
             self.window.refresh_current(True)
 
@@ -820,6 +1119,16 @@ class Controller(QObject):
             if self.window:
                 self.window.refresh_current(True)
 
+    def open_extension_folder(self) -> None:
+        folder = str(paths.resource_path("extension"))
+        try:
+            if os.name == "nt":
+                os.startfile(folder)  # type: ignore[attr-defined]
+            else:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+        except OSError:
+            self.notify("Klasör açılamadı.")
+
     def open_data_folder(self) -> None:
         folder = str(paths.data_dir())
         try:
@@ -839,6 +1148,127 @@ class Controller(QObject):
         now = self.trusted.now()
         return maintenance.uninstall_blocked_reason(exit_locked=self.brain.exit_locked(now), hard_zone=self.brain.hard_zone(now))
 
+    # ---- PIN (T13.6): ek sürtünme, güvenlik sınırı değil ------------------------------------------------------
+    def pin_enabled(self) -> bool:
+        sec = self.settings.get("security")
+        return pin_logic.is_set(sec["pin_hash"], sec["pin_salt"])
+
+    def require_pin(self, title: str) -> bool:
+        """PIN açıksa sorar; kapalıysa True. Gece kapıları ayrıdır, buradan geçmek onları atlatmaz."""
+        if not self.pin_enabled():
+            return True
+        sec = self.settings.get("security")
+        attempts = getattr(self, "_pin_attempts", None)
+        if attempts is None:
+            attempts = self._pin_attempts = pin_logic.Attempts()
+        check = lambda text: attempts.check(text, sec["pin_hash"], sec["pin_salt"], int(time.time()))
+        dlg = dialogs.PinDialog(title, "Devam etmek için PIN'ini gir.", check=check, parent=self.window,
+                                forgot=self.forgot_pin)
+        return bool(dlg.run(self.window))
+
+    def set_pin(self) -> None:
+        if self.pin_enabled() and not self.require_pin("PIN'i değiştir"):
+            return
+        dlg = dialogs.PinDialog("Yeni PIN", "4–8 haneli bir PIN seç. Çıkış, kaldırma ve yedekten geri yükleme öncesi sorulur. "
+                                "Bu bir güvenlik sınırı değil, ek bir duraklamadır.", confirm=True, parent=self.window)
+        if not dlg.run(self.window):
+            return
+        h, salt = pin_logic.make(dlg.pin)
+        self.settings.update("security", pin_hash=h, pin_salt=salt)
+        self.settings.save()
+        self.settings_changed.emit()
+        self.notify("PIN kaydedildi.")
+
+    def clear_pin(self) -> None:
+        if not self.pin_enabled() or not self.require_pin("PIN'i kaldır"):
+            return
+        self.settings.update("security", pin_hash="", pin_salt="")
+        self.settings.save()
+        self.settings_changed.emit()
+        self.notify("PIN kaldırıldı.")
+
+    def forgot_pin(self) -> None:
+        """PIN'i unuttum: gerekçe yazılır (kayda geçer), PIN silinir. PIN bir güvenlik sınırı değildir."""
+        dlg = dialogs.ReasonDialog("PIN'i unuttum", "PIN silinir ve yeniden kurabilirsin. Neden silmek istediğini yaz.",
+                                   "PIN'i sil", self.brain.min_reason(), danger=True, parent=self.window)
+        if dlg.run(self.window):
+            self.store.log_reminder(to_epoch(self.trusted.now()), "pin_reset", "")
+            self.settings.update("security", pin_hash="", pin_salt="")
+            self.settings.save()
+            self.settings_changed.emit()
+            self.notify("PIN silindi.")
+
+    # ---- yedekleme (T13.1) ----------------------------------------------------------------------------------------
+    def backup_data(self) -> None:
+        from pathlib import Path
+        now = self.trusted.now()
+        default = os.path.join(os.path.expanduser("~"), f"pera-yedek-{now.strftime('%Y-%m-%d')}.zip")
+        path, _ = QFileDialog.getSaveFileName(self.window, "Yedek al", default, "Pera yedeği (*.zip)")
+        if not path:
+            return
+        try:
+            self.settings.save()
+            backup.create_backup(paths.data_dir(), Path(path), to_epoch(now), brand.APP_VERSION, SCHEMA_VERSION)
+            self.notify("Yedek kaydedildi. Gerekçeler ve görev metinleri de içindedir; güvenli bir yerde sakla.")
+        except (OSError, backup.BackupError) as exc:
+            log.error("yedek alınamadı (%s)", type(exc).__name__)
+            self.notify(str(exc) if isinstance(exc, backup.BackupError) else "Yedek yazılamadı. Başka bir konum dene.")
+
+    def restore_data(self) -> None:
+        from pathlib import Path
+        if self._quitting or self._dialog_open:
+            return
+        path, _ = QFileDialog.getOpenFileName(self.window, "Yedekten geri yükle", os.path.expanduser("~"), "Pera yedeği (*.zip)")
+        if not path:
+            return
+        try:
+            manifest = backup.read_manifest(Path(path), SCHEMA_VERSION)
+        except backup.BackupError as exc:
+            self.notify(str(exc))
+            return
+        if not self.require_pin("Yedekten geri yükle"):
+            return
+        if not self.confirm("Yedekten geri yükle",
+                            f"Verilerin bu yedekle (Pera {manifest.get('app_version', '?')}) değiştirilir ve Pera yeniden açılmanı ister. "
+                            "Uyku kuralların, haftalık hakkın ve deneme kaydın sıfırlanmaz. Şimdiki verin yan dosyaya saklanır.",
+                            "Geri yükle", True):
+            return
+        try:
+            backup.stage_restore(Path(path), paths.data_dir(), SCHEMA_VERSION)
+        except (OSError, backup.BackupError) as exc:
+            self.notify(str(exc) if isinstance(exc, backup.BackupError) else "Yedek kopyalanamadı.")
+            return
+        self.notify("Yedek hazır. Pera'yı kapatıp yeniden aç; geri yükleme açılışta uygulanır.")
+
+    # ---- taşınabilir kopya temizliği (T13.5) -----------------------------------------------------------------------
+    def request_cleanup(self) -> None:
+        """Pera'yı temizle: çıkış kapısından geçer; Windows ile başlama kaydı ve gözcü görevi silinir, Pera kapanır."""
+        if self._quitting or self._dialog_open:
+            return
+        if not maintenance.cleanup_available(self.install_info().kind):
+            self.notify("Temizleme yalnızca kurulmamış (taşınabilir) kopya için.")
+            return
+        reason = self.uninstall_block_reason()
+        if reason:
+            self.notify(reason.replace("kaldırılamaz", "temizlenemez"))
+            return
+        if not self.require_pin("Pera'yı temizle"):
+            return
+        self._dialog_open = True
+        try:
+            ok = dialogs.ExitDialog(self.brain, self.trusted.now(), parent=self.window, cleanup=True).run(self.window)
+        finally:
+            self._dialog_open = False
+        if not ok:
+            return
+        winapi.set_autostart(brand.RUN_KEY_VALUE, False)
+        winapi.guard_task_remove(pera_guard.GUARD_TASK_NAME)
+        self.store.set_meta("guard_exe", "")
+        self.settings.update("startup", launch_on_login=False)
+        self.settings.save()
+        self._legit_exit = True
+        self.quit()
+
     def request_uninstall(self) -> None:
         """Pera'yı kaldır: çıkış kapısından geçer (gerekçe + bekleme + kayıt; kilitli dönemde kapalı), sonra kaldırıcı açılır."""
         if self._quitting or self._dialog_open:
@@ -850,6 +1280,8 @@ class Controller(QObject):
         reason = self.uninstall_block_reason()
         if reason:
             self.notify(reason)
+            return
+        if not self.require_pin("Pera'yı kaldır"):
             return
         self._dialog_open = True
         try:
@@ -868,6 +1300,8 @@ class Controller(QObject):
     def request_quit(self) -> None:
         if self._quitting or self._dialog_open:
             return
+        if not self.brain.exit_locked(self.trusted.now()) and not self.require_pin("Pera'dan çık"):
+            return
         self._dialog_open = True
         try:
             ok = dialogs.ExitDialog(self.brain, self.trusted.now(), parent=self.window).run(self.window)
@@ -883,6 +1317,13 @@ class Controller(QObject):
             if getattr(self, "_legit_exit", False):     # gerekçeyle çıkış: gözcü bu oturumda yeniden açmasın
                 pera_guard.mark_legit_exit(paths.data_dir(), winapi.tick_count_ms(), int(time.time()))
             self.timer.stop()
+            try:
+                self.web.drain(self.trusted.now().date().isoformat())
+                self.web.save()
+                if self._web_bridge:
+                    self._web_bridge.stop()
+            except Exception:
+                pass
             if self.hotkeys:
                 if self._hotkey_filter:
                     self.app.removeNativeEventFilter(self._hotkey_filter)
@@ -958,7 +1399,9 @@ def run(argv: list[str] | None = None) -> int:
     QLocalServer.removeServer(PIPE_NAME)
     server.listen(PIPE_NAME)
 
+    restore_notes = backup.apply_pending(data, SCHEMA_VERSION)      # Store açılmadan önce (T13.1)
     settings, notes = Settings.load(data / "settings.json", legacy_path=paths.legacy_dir() / "settings.json")
+    notes = list(restore_notes) + list(notes)
     store = Store(data / "pera.db")
     activity = ActivityService(settings, store)
     kv = winapi.RegistryKV()

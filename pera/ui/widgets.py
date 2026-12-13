@@ -6,6 +6,7 @@ from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton,
                                QSizePolicy, QToolTip, QVBoxLayout, QWidget)
 
+from ..core import helptext
 from ..core.clock import fmt_duration
 from . import icons, theme
 from .theme import tokens
@@ -177,8 +178,83 @@ class Toggle(QAbstractButton):
             p.drawRoundedRect(QRectF(-1, -1, 42, 24), 12, 12)
 
 
-def setting_row(title: str, hint: str, control: QWidget) -> QWidget:
-    text = vbox(label(title), label(hint, "small", wrap=True) if hint else None, spacing=2)
+class _InfoPopup(QFrame):
+    """ℹ butonunun açtığı küçük açıklama balonu: dışarı tıklayınca ya da Esc ile kapanır, odak çalmaz."""
+
+    def __init__(self, parent: QWidget, text: str):
+        super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        t = tokens()
+        self.setStyleSheet(f"QFrame#info {{ background: {t['raised']}; border: 1px solid {t['line_strong']}; border-radius: 10px; }}"
+                           f"QLabel {{ background: transparent; color: {t['ink']}; }}")
+        self.setObjectName("info")
+        lab = QLabel(text)
+        lab.setWordWrap(True)
+        lab.setFixedWidth(300)
+        lab.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.addWidget(lab)
+
+
+class InfoButton(QAbstractButton):
+    """Küçük \"i\" düğmesi (emoji değil, kodla çizilir). Tıklayınca, Enter/Boşluk ile ya da fareyle üstünde beklenince kısa açıklama gösterir."""
+
+    def __init__(self, key: str):
+        super().__init__()
+        self.key = key
+        self._text = helptext.text(key)
+        self.setFixedSize(18, 18)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setToolTip(helptext.parts(key)[0])
+        self.setAccessibleName("Bilgi")
+        self.setAccessibleDescription(self._text)
+        self.clicked.connect(self.show_info)
+        self._popup: _InfoPopup | None = None
+
+    def sizeHint(self) -> QSize:
+        return QSize(18, 18)
+
+    def show_info(self) -> None:
+        self._popup = _InfoPopup(self, self._text)
+        self._popup.adjustSize()
+        spot = self.mapToGlobal(self.rect().bottomLeft())
+        screen = self.screen().availableGeometry() if self.screen() else None
+        x, y = spot.x() - 8, spot.y() + 6
+        if screen is not None:
+            x = max(screen.left() + 8, min(x, screen.right() - self._popup.width() - 8))
+            if y + self._popup.height() > screen.bottom():
+                y = self.mapToGlobal(self.rect().topLeft()).y() - self._popup.height() - 6
+        self._popup.move(x, y)
+        self._popup.show()
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        t = tokens()
+        hot = self.underMouse() or self.hasFocus()
+        color = QColor(t["ink"] if hot else t["muted"])
+        p.setPen(QPen(color, 1.3))
+        p.setBrush(QColor(t["hover"]) if hot else Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QRectF(1.5, 1.5, 15, 15))
+        font = QFont(self.font())
+        font.setPixelSize(11)
+        font.setWeight(QFont.Weight.DemiBold)
+        p.setFont(font)
+        p.drawText(QRectF(0, 0, 18, 18), Qt.AlignmentFlag.AlignCenter, "i")
+
+    def enterEvent(self, e) -> None:
+        self.update()
+
+    def leaveEvent(self, e) -> None:
+        self.update()
+
+
+def setting_row(title: str, hint: str, control: QWidget, info: str | None = None) -> QWidget:
+    """Ayar satırı: başlık (+ ℹ), tek satırlık ipucu ve sağda denetim. `info`: `core/helptext.py` anahtarı."""
+    info = info or helptext.info_key(title)
+    head = wrap(hbox(label(title), InfoButton(info), None, spacing=6)) if info else label(title)
+    text = vbox(head, label(hint, "small", wrap=True) if hint else None, spacing=2)
     row = hbox(text, None, control, spacing=16)
     row.setAlignment(control, Qt.AlignmentFlag.AlignVCenter)
     return wrap(row)
@@ -212,6 +288,126 @@ class Segmented(QWidget):
         button_ = self.group.button(i)
         if button_:
             button_.setChecked(True)
+
+
+class TabPanel(QWidget):
+    """Sekme içeriği: Page gövdesiyle aynı aralıkta dikey yığın."""
+
+    def __init__(self):
+        super().__init__()
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(0, 0, 0, 0)
+        self.body.setSpacing(26)
+
+    def add(self, item) -> None:
+        _add(self.body, item)
+
+
+class TabHost(QWidget):
+    """Sayfa içi sekmeler (Oturum | Hareket molası | Ayarlar gibi). Yalnızca seçili panel görünür; diğerleri yer tutmaz.
+
+    Adlandırılmış seçim (`select_name`) derin bağlantı içindir: arama ve \"Değiştir →\" bağlantıları sekmeyi adıyla açar."""
+    changed = Signal(int)
+
+    def __init__(self, names: list[str], current: int = 0):
+        super().__init__()
+        self.names = list(names)
+        self.bar = Segmented(self.names, current)
+        self.panels = [TabPanel() for _ in self.names]
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(22)
+        lay.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignLeft)
+        for panel in self.panels:
+            lay.addWidget(panel)
+        self.bar.changed.connect(self._show)
+        self._show(current, emit=False)
+
+    def panel(self, index: int) -> TabPanel:
+        return self.panels[index]
+
+    def index(self) -> int:
+        return self.bar.index()
+
+    def select(self, index: int) -> None:
+        if 0 <= index < len(self.panels):
+            self.bar.set_index(index)
+            self._show(index)
+
+    def select_name(self, name: str) -> bool:
+        if name in self.names:
+            self.select(self.names.index(name))
+            return True
+        return False
+
+    def _show(self, index: int, emit: bool = True) -> None:
+        for i, panel in enumerate(self.panels):
+            panel.setVisible(i == index)
+        if emit:
+            self.changed.emit(index)
+
+
+class PlanStrip(QWidget):
+    """Oturum planı şeridi: çalışma blokları, hareket molaları ve sondaki mola, duvar saati süresine orantılı.
+
+    Aynı görünüm Odak sayfasının \"Hareket molası\" sekmesinde canlı önizleme olarak kullanılır."""
+
+    def __init__(self):
+        super().__init__()
+        self._plan = None
+        self.setMinimumHeight(54)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_plan(self, plan) -> None:
+        self._plan = plan
+        self.update()
+
+    def segments(self) -> list[tuple[str, int]]:
+        """[(tür, dk)]: tür ∈ block | move | final. Saf veri; çizim ve test buradan okur."""
+        plan = self._plan
+        if plan is None:
+            return []
+        out: list[tuple[str, int]] = []
+        for i, b in enumerate(plan.blocks):
+            out.append(("block", b))
+            if i < len(plan.blocks) - 1 and plan.move_break_min:
+                out.append(("move", plan.move_break_min))
+        out.append(("final", plan.final_break_min))
+        return out
+
+    def paintEvent(self, _e) -> None:
+        segs = self.segments()
+        if not segs:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        t = tokens()
+        total = sum(m for _k, m in segs)
+        gap = 3
+        width = self.width() - gap * (len(segs) - 1)
+        x, top, h = 0.0, 18, 14
+        colors = {"block": QColor(t["pear"]), "move": QColor(t["leaf"]), "final": QColor(t["line_strong"])}
+        font = QFont(self.font())
+        font.setPixelSize(11)
+        p.setFont(font)
+        for kind, minutes in segs:
+            w = max(6.0, width * minutes / total)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(colors[kind])
+            p.drawRoundedRect(QRectF(x, top, w, h), 4, 4)
+            if w >= 26 or kind == "block":
+                p.setPen(QColor(t["ink"] if kind == "block" else t["muted"]))
+                p.drawText(QRectF(x - 8, top + h + 4, w + 16, 16), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, f"{minutes} dk")
+            x += w + gap
+        lx = 0.0
+        fm = p.fontMetrics()
+        for kind, text in (("block", "Çalışma"), ("move", "Hareket molası"), ("final", "Sondaki mola")):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(colors[kind])
+            p.drawEllipse(QRectF(lx, 3, 8, 8))
+            p.setPen(QColor(t["muted"]))
+            p.drawText(QRectF(lx + 13, 0, 130, 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+            lx += 13 + fm.horizontalAdvance(text) + 18
 
 
 # ---- Grafikler ----------------------------------------------------------------------------------

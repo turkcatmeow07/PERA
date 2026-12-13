@@ -1,6 +1,6 @@
 # Pear animasyon kataloğu
 
-Bu sürüm 73 animasyon ve 3657 kare kullanır. Kaynak sprite şeritleri `assets/pear/sprites/` altındadır.
+Bu sürümde 119 animasyon ve 6105 kare vardır; bunların 46'sı (hareket molası egzersizleri, nefes, duygular, tutma, çay/simit/ayran, kış, küsme, solma, kenardan bakma, oyun sahneleri) 4.16.1'de eklendi ve henüz davranışa bağlı değildir (Tur 9–12). 4.17.0'dan itibaren şunlar bağlıdır: `held_body*` (gövdeden tutma), `ex_*`, `drink_water`, `tired_pant`, `calm_breath*` (hareket molası), `wave`/`excited` (oturum geçişleri), `writing` (kapanış notu kutusu) ve duygu tepkileri `giggle, love, laugh, cry, scared, awe`. 4.18.0'dan itibaren ayrıca yaşam (`drink_tea, eat_simit, sip_ayran, crack_seeds, shiver`), küsme (`sulk_back, sulk_cheeks`), solma (`wilt_1..3, recover_perk`, isteğe bağlı) ve oyun sahneleri (`play_hopscotch_scene, play_rope_scene`) bağlıdır. 4.19.0'dan itibaren kenardan bakma (`peek_bottom`) da bağlıdır (`peek_left/right` kullanılmaz). 4.20.0'dan itibaren masa ritüeli bağlıdır: `push_walk_l/r`, `working`, `working_glasses`, `jump_air`, `idle` (sahne mantığı `mascot/ritual.py`) ve propları `desk_front`, `chair_back`, `book` (3 kare), `mat`, `sparkle`. Oyun sahneleri 128 px genişliğinde kare kullanır (manifest `frame_w`); katman proplari `assets/pear/props/` altındadır. Kaynak sprite şeritleri `assets/pear/sprites/` altındadır.
 
 | Animasyon | Kare | FPS | Açıklama |
 |---|---:|---:|---|

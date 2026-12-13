@@ -1,0 +1,6 @@
+Pera tarayıcı eşlikçisi (Chrome / Edge)
+1. Pera'da Ayarlar › Takip ve gizlilik › "Tarayıcı eşlikçisi"ni aç, "Anahtarı kopyala"ya bas.
+2. Tarayıcıda chrome://extensions (Edge: edge://extensions) aç, "Geliştirici modu"nu aç.
+3. "Paketlenmemiş öğe yükle" ile bu klasörü seç.
+4. Eklentinin ayarlarını aç, anahtarı yapıştır, Kaydet, "Bağlantıyı dene".
+Gizli pencerede çalışmaz (bilerek). Eklenti adresleri hiçbir yere göndermez; Pera'ya yalnızca tür etiketi gider.

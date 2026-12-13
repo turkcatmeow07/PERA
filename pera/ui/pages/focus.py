@@ -3,21 +3,30 @@ from __future__ import annotations
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QSpinBox, QVBoxLayout
 
 from ...core import garden
-from ...core.clock import fmt_duration, to_epoch
+from ...core.clock import fmt_duration, fmt_hhmm, from_epoch, to_epoch
 from ...core.focus import break_minutes
+from ...core import focusstats
+from ...core.session import plan_session, preview_text
+from ...core import sessionclock
+from ...core.navmap import PAGE_TABS
+from ...core.cornerview import format_clock
 from ...core.store import PARKED_MAX, ParkedFull
-from ..inputs import Chips, TimeBox
-from ..widgets import GardenView, Ring, Section, Toggle, button, hbox, label, setting_row, vbox, wrap
-from .common import Page, clear_layout
+from ..inputs import Chips
+from ..widgets import GardenView, PlanStrip, Ring, Section, TabHost, Toggle, button, hbox, label, setting_row, vbox, wrap
+from .common import Page, clear_layout, page_header
 
 _DAY_NAMES = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
 
 
+TABS = PAGE_TABS["focus"]
+
+
 class FocusPage(Page):
-    title = "Odak ve molalar"
+    title = "Odak"
 
     def __init__(self, ctx):
         super().__init__(ctx)
+        self._target = None                     # sekme panellerine yönlendirme: `add` seçili panele ekler
         cfg = ctx.settings.get("focus")
         self.ring = Ring(210)
         self.purpose = QLineEdit()
@@ -26,37 +35,49 @@ class FocusPage(Page):
         self.btn_start = button("Odağı başlat", "primary", self._start)
         self.btn_break = button("Mola başlat", "", lambda: ctx.controller.start_break())
         self.btn_stop = button("Durdur", "ghost", lambda: ctx.controller.stop_focus())
+        self.btn_skip = button("Hareket molasını atla", "ghost", lambda: ctx.controller.skip_move_break())
+        self.btn_distract = button("Dağıldım", "ghost", self._distracted)
+        self.distract_info = label("", "small", wrap=True)
+        self.resume_label = label("", "dusk", wrap=True)           # "Kaldığın yer": son oturumun kapanış notu (T7.3)
+        self._start_timer = focusstats.StartTimer()                # amaca ilk yazma -> Başlat süresi (T7.1)
+        self.purpose.textChanged.connect(lambda text: self._start_timer.text_changed(to_epoch(ctx.now()), text))
         self.presets = Chips([("25 dk", 25), ("45 dk", 45), ("50 dk", 50), ("60 dk", 60), ("90 dk", 90), ("Özel", 0)],
-                             current={25: 0, 45: 1, 50: 2, 60: 3, 90: 4}.get(cfg["focus_min"], 5))
+                             current={25: 0, 45: 1, 50: 2, 60: 3, 90: 4}.get(ctx.brain.effective_focus_min(), 5))   # gün tipi açıksa onun süresi (T10.1)
         self.break_info = label("", "small", wrap=True)
+        self.session_info = label("", "small", wrap=True)
         self.custom = QSpinBox()
         self.custom.setRange(5, 180)
-        self.custom.setValue(cfg["focus_min"])
+        self.custom.setValue(ctx.brain.effective_focus_min())
         self.custom.setSuffix(" dk")
         self.custom.setFixedWidth(96)
         self.custom.setVisible(self.presets.value() == 0)
         self.custom.valueChanged.connect(lambda _v: self._update_break_info())
         self.presets.changed.connect(self._preset)
         self.custom.valueChanged.connect(lambda v: ctx.controller.set_setting("focus", "focus_min", v))
-        left = vbox(self.ring, self.purpose,
-                    hbox(self.btn_start, self.btn_break, self.btn_stop, spacing=8),
-                    self.presets, self.custom, self.break_info, spacing=14)
+        left = vbox(self.ring, self.resume_label, self.purpose,
+                    hbox(self.btn_start, self.btn_break, self.btn_stop, self.btn_skip, self.btn_distract, spacing=8),
+                    self.distract_info, self.presets, self.custom, self.session_info, self.break_info, spacing=14)
         self.today = label("", "muted", wrap=True)
         self.last_session = label("", "small", wrap=True)
+        self.week_stats = label("", "small", wrap=True)
         sec_today = Section("Bugün", "Tamamlanan odak oturumları armut olarak birikir. Yarım kalan hiçbir şeyi silmez.")
         self.garden = GardenView()
         sec_today.add(self.garden)
         sec_today.add(self.today)
         sec_today.add(self.last_session)
+        sec_today.add(self.week_stats)
+        self.add(page_header("Odak", "Odak oturumu başlat, araya hareket molası koy, mola ve köşe pencere ayarlarını yap."))
+        self.tabs = TabHost(TABS)
+        self.add(self.tabs)
+        self._target = self.tabs.panel(0)
         self.add(hbox(wrap(left), wrap(vbox(sec_today)), spacing=44))
-
-        rem = Section("Hatırlatmalar", "Hepsi isteğe bağlı. Odak sırasında mola hatırlatması gelmez.")
-        self.t_smart = Toggle(cfg["smart_break"])
-        self.s_smart = self._spin(cfg["smart_break_after_min"], 20, 180, " dk")
-        self.t_eye = Toggle(cfg["eye_break"])
-        self.s_eye = self._spin(cfg["eye_every_min"], 10, 60, " dk")
-        self.t_water = Toggle(cfg["water"])
-        self.s_water = self._spin(cfg["water_every_min"], 20, 240, " dk")
+        self._build_parked(ctx)
+        self._target = self.tabs.panel(1)
+        self._build_session(ctx)
+        self._target = self.tabs.panel(2)
+        brk = Section("Mola süreleri", "Odak bittikten sonra gelen mola. Blok arası kısa mola ayrıdır: Hareket molası sekmesi. "
+                      "Hatırlatmalar (göz, su, yürüyüş) Ayarlar sayfasındadır.")
+        cfg = ctx.settings.get("focus")
         self.t_auto = Toggle(cfg["auto_break"])
         self.t_breaklen = Toggle(cfg["break_auto_len"])
         self.t_breaklen.toggled.connect(self._breaklen_toggled)
@@ -69,66 +90,85 @@ class FocusPage(Page):
         self.s_blo.valueChanged.connect(lambda v: self._break_setting("break_min_lo", v))
         self.s_bhi.valueChanged.connect(lambda v: self._break_setting("break_min_hi", v))
         self.s_bman.valueChanged.connect(lambda v: self._break_setting("break_manual_min", v))
-        bd = ctx.settings.get("budget")
-        self.t_budget = Toggle(bd["enabled"])
-        self.s_wd = self._spin(bd["weekday_min"], 60, 1200, " dk")
-        self.s_we = self._spin(bd["weekend_min"], 60, 1200, " dk")
-        self.t_budget.toggled.connect(lambda on: ctx.controller.set_setting("budget", "enabled", on))
-        self.s_wd.valueChanged.connect(lambda v: ctx.controller.set_setting("budget", "weekday_min", v))
-        self.s_we.valueChanged.connect(lambda v: ctx.controller.set_setting("budget", "weekend_min", v))
-        self.budget_today = label("", "small", wrap=True)
-        self.t_walk = Toggle(cfg["walk_after_meal"])
-        self.meal1 = TimeBox(cfg["meal_1"])
-        self.meal2 = TimeBox(cfg["meal_2"])
-        self.s_walk = self._spin(cfg["walk_delay_min"], 5, 60, " dk")
-        ctl = ctx.controller
-        self.t_walk.toggled.connect(lambda on: ctx.controller.set_setting("focus", "walk_after_meal", on))
-        self.meal1.value_changed.connect(lambda v: ctx.controller.set_setting("focus", "meal_1", v))
-        self.meal2.value_changed.connect(lambda v: ctx.controller.set_setting("focus", "meal_2", v))
-        self.s_walk.valueChanged.connect(lambda v: ctx.controller.set_setting("focus", "walk_delay_min", v))
-        self.t_smart.toggled.connect(lambda on: ctx.controller.set_setting("focus", "smart_break", on))
-        self.t_eye.toggled.connect(lambda on: ctx.controller.set_setting("focus", "eye_break", on))
-        self.t_water.toggled.connect(lambda on: ctx.controller.set_setting("focus", "water", on))
         self.t_auto.toggled.connect(lambda on: ctx.controller.set_setting("focus", "auto_break", on))
-        self.s_smart.valueChanged.connect(lambda v: ctx.controller.set_setting("focus", "smart_break_after_min", v))
-        self.s_eye.valueChanged.connect(lambda v: ctx.controller.set_setting("focus", "eye_every_min", v))
-        self.s_water.valueChanged.connect(lambda v: ctx.controller.set_setting("focus", "water_every_min", v))
-        rem.add(setting_row("Akıllı mola", "Kesintisiz aktif kullanım bu süreyi aşınca nazikçe önerir; 3 dakikalık ara sayacı sıfırlar.",
-                            wrap(hbox(self.s_smart, self.t_smart, spacing=10))))
-        rem.add(setting_row("Göz molası (20-20-20)", "Her aralıkta 20 saniye uzağa bakmayı hatırlatır.",
-                            wrap(hbox(self.s_eye, self.t_eye, spacing=10))))
-        rem.add(setting_row("Su hatırlatması", "Aktif kullanım sürerken belirli aralıklarla.",
-                            wrap(hbox(self.s_water, self.t_water, spacing=10))))
-        rem.add(setting_row("Yemekten sonra yürüyüş", "Öğün saatlerinden bu kadar sonra, bilgisayar başındaysan kısa bir yürüyüşü hatırlatır.",
-                            wrap(hbox(self.s_walk, self.t_walk, spacing=10))))
-        rem.add(setting_row("Öğle yemeği saati", "", self.meal1))
-        rem.add(setting_row("Akşam yemeği saati", "", self.meal2))
-        rem.add(setting_row("Mola süresini odak süresinden hesapla", "Hazır tablo: 25 dk odak → 5, 45 → 15, 50 → 10, 60 → 15, 90 → 15 dk mola. "
+        brk.add(setting_row("Mola süresini odak süresinden hesapla", "Hazır tablo: 25 dk odak → 5, 45 → 15, 50 → 10, 60 → 15, 90 → 15 dk mola. "
                             "Tabloda olmayan (özel) süreler dörtte bir kuralıyla hesaplanır. Sonuç her zaman alt ve üst sınırın içinde kalır.",
                             self.t_breaklen))
-        rem.add(setting_row("Mola alt sınırı", "Otomatik mola bundan kısa olmaz.", self.s_blo))
-        rem.add(setting_row("Mola üst sınırı", "Otomatik mola bundan uzun olmaz. Alt sınırdan küçük yazılırsa alt sınıra eşitlenir.", self.s_bhi))
-        rem.add(setting_row("Mola süresi (elle)", "Otomatik yerine kendi mola sürenle çalışmak istersen yaz. Sınırların dışındaysa sınıra çekilir. "
+        brk.add(setting_row("Mola alt sınırı", "Otomatik mola bundan kısa olmaz.", self.s_blo))
+        brk.add(setting_row("Mola üst sınırı", "Otomatik mola bundan uzun olmaz. Alt sınırdan küçük yazılırsa alt sınıra eşitlenir.", self.s_bhi))
+        brk.add(setting_row("Mola süresi (elle)", "Otomatik yerine kendi mola sürenle çalışmak istersen yaz. Sınırların dışındaysa sınıra çekilir. "
                             "Uzun mola bunun 3 katıdır (en çok 30 dk).", self.s_bman))
-        rem.add(self.break_note)
-        rem.add(setting_row("Odak bitince molayı otomatik başlat", "Kapalıysa mola için sana sorar.", self.t_auto))
-        self.add(rem)
-        bud = Section("Günlük ekran bütçesi", "Aktif bilgisayar kullanımın için günlük bir üst sınır. %80'inde, dolunca ve aşınca nazikçe haber verir; "
-                                              "yalnızca süreyi sayar, hiçbir içerik kaydetmez.")
-        bud.add(setting_row("Ekran bütçesi", "Kapalıyken hiçbir şey sayılmaz ya da bildirilmez.", self.t_budget))
-        bud.add(setting_row("Hafta içi", "", self.s_wd))
-        bud.add(setting_row("Hafta sonu", "", self.s_we))
-        bud.add(self.budget_today)
-        self.add(bud)
+        brk.add(self.break_note)
+        brk.add(setting_row("Odak bitince molayı otomatik başlat", "Kapalıysa mola için sana sorar.", self.t_auto))
+        self.add(brk)
         self._build_corner(ctx)
-        self._build_parked(ctx)
-        win = Section("Windows odak modu", "Windows'un Rahatsız Etme/Odak modu dışarıdan güvenle açılıp kapatılamıyor; bu yüzden Pera onu kendisi açmaz. "
-                                           "Odak oturumu sırasında Pera kendi hatırlatmalarını zaten susturur. Windows'ta da sessizlik istersen "
-                                           "Rahatsız Etme'yi ayarlardan elle açabilirsin.")
-        win.add(hbox(button("Windows bildirim ayarlarını aç", "", lambda: ctx.controller.open_windows_notification_settings()), None, spacing=8))
-        self.add(win)
+        self._target = self.tabs.panel(0)
         self.add(label("Kısayol: Ctrl + Alt + P ile odağı başlatabilir veya durdurabilirsin.", "small"))
+        self._target = None
         self.finish()
+
+    def add(self, item) -> None:
+        if getattr(self, "_target", None) is not None:
+            self._target.add(item)
+        else:
+            super().add(item)
+
+    def open_tab(self, name: str) -> bool:
+        """Derin bağlantı: sekmeyi adıyla açar (arama, \"Değiştir →\" bağlantıları)."""
+        return self.tabs.select_name(name)
+
+    # -- Oturum modu (hareket molası) ---------------------------------------------------------------------
+    def _build_session(self, ctx) -> None:
+        cfg = ctx.settings.get("focus")
+        sec = Section("Hareket molası", "Uzun odağı kısa kalk-yürü molalarıyla bloklara böler. Ana sayaç toplam çalışma süresini sayar; "
+                      "hareket molasında durur ve mola bitince kaldığı yerden sürer. Amaç dersi bölmek değil, hareket etmek.")
+        self.t_move = Toggle(cfg["move_break"])
+        self.s_mblock = self._spin(cfg["move_block_min"], 15, 45, " dk")
+        self.s_mlen = self._spin(cfg["move_break_min"], 0, 10, " dk")
+        self.s_mlen.setSpecialValueText("Otomatik")                # 0 = otomatik (2 ya da 5 dk)
+        self.s_mlight = self._spin(cfg["move_light_upto_min"], 15, 120, " dk")
+        self.t_move.toggled.connect(lambda on: self._move_setting("move_break", bool(on)))
+        self.s_mblock.valueChanged.connect(lambda v: self._move_setting("move_block_min", int(v)))
+        self.s_mlen.valueChanged.connect(lambda v: self._move_setting("move_break_min", int(v)))
+        self.s_mlight.valueChanged.connect(lambda v: self._move_setting("move_light_upto_min", int(v)))
+        sec.add(setting_row("Hareket molası", "Her blok arasında kısa kalk-yürü molası. Kapatmak senin kararın.", self.t_move))
+        self.plan_strip = PlanStrip()
+        self.move_preview = label("", "small", wrap=True)
+        sec.add(self.plan_strip)
+        sec.add(self.move_preview)
+        sec.add(setting_row("Blok süresi", "Hedef çalışma bloğu (15–45 dk).", self.s_mblock))
+        sec.add(setting_row("Hareket molası süresi", "Otomatik: toplam süre kısaysa 2 dk, uzunsa 5 dk. İstersen kendin yaz (1–10 dk).", self.s_mlen))
+        sec.add(setting_row("Hafif mola sınırı", "Toplam odak bu süreye kadarsa hareket molası 2 dk olur.", self.s_mlight))
+        self.add(sec)
+        warn = Section("Uyarılar", "Hareket molasından önce kart ya da pencere açılmaz; yalnızca köşe penceresindeki satır yumuşakça belirir ve kısa, alçak bir ses çalar. "
+                       "Sunumda ve uyku saatinde ses çalmaz.")
+        self.t_warn5 = Toggle(cfg["move_warn_5"])
+        self.t_warn1 = Toggle(cfg["move_warn_1"])
+        self.t_warnsound = Toggle(cfg["move_warn_sound"])
+        for toggle, key in ((self.t_warn5, "move_warn_5"), (self.t_warn1, "move_warn_1"), (self.t_warnsound, "move_warn_sound")):
+            toggle.toggled.connect(lambda on, k=key: ctx.controller.set_setting("focus", k, bool(on)))
+        warn.add(setting_row("Son 5 dakika", "Tek yumuşak ton.", wrap(hbox(button("Dinle", "ghost", lambda: ctx.controller.preview_move_alert(300)), self.t_warn5, spacing=10))))
+        warn.add(setting_row("Son 1 dakika", "İki kısa ton.", wrap(hbox(button("Dinle", "ghost", lambda: ctx.controller.preview_move_alert(60)), self.t_warn1, spacing=10))))
+        warn.add(setting_row("Uyarı sesi", "Kapalıysa uyarılar yalnızca köşe penceresinde görünür.", self.t_warnsound))
+        warn.add(label("Pera hareketi ölçemez; hareket molası bir öneridir. Süreler ayarlanabilir varsayılandır, tıbbi bir kural değildir.", "small", wrap=True))
+        self.add(warn)
+
+    def _move_setting(self, key: str, value) -> None:
+        self.ctx.controller.set_setting("focus", key, value)
+        self._update_move_preview()
+
+    def _update_move_preview(self) -> None:
+        if not hasattr(self, "move_preview"):
+            return                      # sayfa kurulurken ayar kutuları henüz yok
+        cfg = self.ctx.settings.get("focus")
+        for box, name in ((self.s_mblock, "move_block_min"), (self.s_mlen, "move_break_min"), (self.s_mlight, "move_light_upto_min")):
+            box.setEnabled(cfg["move_break"])
+        plan = plan_session(self.custom.value(), cfg)
+        self.plan_strip.set_plan(plan)
+        example = plan_session(90, cfg)
+        self.move_preview.setText(f"Seçili süre ({self.custom.value()} dk): {preview_text(plan)}\nÖrnek, 90 dk: {preview_text(example)}")
+        for toggle in (self.t_warn5, self.t_warn1):
+            toggle.setEnabled(cfg["move_break"])
 
     # -- Odak Köşesi (köşe penceresi) ------------------------------------------------------------------
     def _build_corner(self, ctx) -> None:
@@ -154,11 +194,18 @@ class FocusPage(Page):
                                  ("fade_idle", "Boşta saydamlaş", "4 saniye fare etkileşimi olmazsa yarı saydam olur."),
                                  ("sound", "Bitiş sesi", "Odak ya da mola bitince yumuşak bir ton çalar. Uyku bölgesinde ve sunumda çalmaz."),
                                  ("quotes", "Molada söz göster", "Molada 2 dakikada bir değişen bir söz."),
-                                 ("breath", "Molada nefes dairesi", "4 saniye al, 6 saniye ver.")):
+                                 ("quotes_focus", "Odakta söz göster", "Odakta 5 dakikada bir değişen kısa bir söz (normal boyutta, süre gizli değilken). Hareketi azalt açıksa oturum boyunca sabit kalır."),
+                                 ("breath", "Molada nefes dairesi", "Seçtiğin nefes düzenine göre; hareketi azalt açıksa sabit durur."),
+                                 ("night_breath", "Kapanış kartında nefes önerisi", "Gece kapanış önerisi kartının altına bir satır eklenir; kartın süresi ve düğmeleri değişmez.")):
             t = Toggle(c[key])
             t.toggled.connect(lambda on, k=key: ctx.controller.set_setting("corner", k, on))
             self.c_toggles[key] = t
             sec.add(setting_row(title, hint, t))
+        self.c_pattern = Chips([("4 al, 6 ver", "4-6"), ("4 al, 7 tut, 8 ver", "4-7-8")], current=-1)
+        self.c_pattern.set_value(c["breath_pattern"])
+        self.c_pattern.changed.connect(lambda v: ctx.controller.set_setting("corner", "breath_pattern", v))
+        sec.add(label("Nefes düzeni (molada nefes dairesi açıkken). 4-7-8'in üstünlüğüne dair güçlü kanıt yok; başın dönerse bırak.", "small", wrap=True))
+        sec.add(self.c_pattern)
         self.c_parked = self._spin(c["show_parked"], 0, 5, " satır")
         self.c_parked.valueChanged.connect(lambda v: ctx.controller.set_setting("corner", "show_parked", int(v)))
         sec.add(setting_row("Molada gösterilen \"aklıma takılan\"", "Mola penceresinde en çok kaç not görünsün (0 = hiç).", self.c_parked))
@@ -182,6 +229,8 @@ class FocusPage(Page):
             self.c_corner.set_value(c["corner"])
         if self.c_size.current_value() != c["size"]:
             self.c_size.set_value(c["size"])
+        if self.c_pattern.current_value() != c["breath_pattern"]:
+            self.c_pattern.set_value(c["breath_pattern"])
         for key, t in self.c_toggles.items():
             if t.isChecked() != c[key]:
                 t.blockSignals(True); t.setChecked(c[key]); t.blockSignals(False)
@@ -283,6 +332,7 @@ class FocusPage(Page):
 
     def _update_break_info(self) -> None:
         cfg = self.ctx.settings.get("focus")
+        self._update_move_preview()
         if cfg["break_auto_len"]:
             short = break_minutes(self.custom.value(), cfg)
             long = break_minutes(self.custom.value(), cfg, long_break=True)
@@ -299,7 +349,15 @@ class FocusPage(Page):
         self._update_break_info()
 
     def _start(self) -> None:
-        self.ctx.controller.start_focus(self.custom.value(), self.purpose.text().strip())
+        text = self.purpose.text().strip()
+        delay = self._start_timer.started(to_epoch(self.ctx.now()), text)       # amaç boşsa ölçülmez
+        self.ctx.controller.start_focus(self.custom.value(), text, delay)
+
+    def _distracted(self) -> None:
+        """"Dağıldım": tek dokunuş, kullanıcının beyanı. Geri bildirim sakin ve suçlamaz."""
+        count = self.ctx.controller.record_distraction()
+        if count:
+            self.distract_info.setText(focusstats.distract_ack(count))
 
     def refresh(self, force: bool = False) -> None:
         ctx = self.ctx
@@ -308,23 +366,40 @@ class FocusPage(Page):
         f = ctx.brain.focus
         if f.running:
             rem = f.remaining(ts)
-            self.ring.set_state(f.progress(ts), f.state.kind, f"{rem // 60:02d}:{rem % 60:02d}",
-                                "odak" if f.state.kind == "focus" else "mola")
+            st = f.state
+            clock = f.clock(ts)
+            caption = "odak" if st.kind == "focus" else ("hareket" if st.move else "mola")
+            progress = f.progress(ts)
+            if clock is not None and st.kind == "focus":          # ana sayaç: kalan net çalışma süresi (K-40)
+                rem, progress = clock.net_remaining_s, clock.progress
+            self.ring.set_state(progress, st.kind, f"{rem // 60:02d}:{rem % 60:02d}", caption)
+            if clock is None:
+                self.session_info.setText("")
+            elif st.move:
+                self.session_info.setText(f"Hareket molası · {sessionclock.sub_line(clock, format_clock)}. Kalk, yürü, su iç.")
+            else:
+                end = fmt_hhmm(from_epoch(ts + clock.focus_end_in_s))
+                self.session_info.setText(f"Blok {st.block_index + 1}/{st.block_total} · {sessionclock.sub_line(clock, format_clock)} · "
+                                          f"Bitiş ≈ {end} (hareket molaları dahil)")
         else:
-            mins = ctx.settings.get("focus", "focus_min")
+            mins = self.custom.value()
             self.ring.set_state(0.0, "idle", f"{mins:02d}:00", "hazır")
+            self.session_info.setText(ctx.brain.anchor_hint(now))
         self.btn_start.setVisible(not f.running)
         self.btn_break.setVisible(not f.running)
         self.btn_stop.setVisible(f.running)
+        self.btn_skip.setVisible(f.running and f.state.move)
+        self.btn_distract.setVisible(f.running and f.state.kind == "focus")
+        if not (f.running and f.state.kind == "focus"):
+            self.distract_info.setText("")
+        if not f.running:
+            self.session_info.setText("")
         week = garden.week_pears(ctx.store, now.date())
         clean = ctx.brain.clean_nights(now)
         self.garden.set_days([(_DAY_NAMES[d.weekday()], n) for d, n in week], [bool(clean.get(d)) for d, _n in week])
         self._update_break_info()
         self._sync_corner()
         self._parked_render()
-        sc = ctx.brain.screen_today(now)
-        self.budget_today.setText(f"Bugün ekran: {fmt_duration(sc['used_s'])} / {fmt_duration(sc['limit_s'])}"
-                                  if ctx.settings.get("budget", "enabled") else "")
         minutes = garden.focus_minutes_for_day(ctx.store, now.date())
         today_n = week[-1][1]
         stats = ctx.brain.break_stats(now.date())
@@ -333,6 +408,14 @@ class FocusPage(Page):
             breaks = f" Mola: {stats['verified']} gerçekten alındı, {stats['unverified']} ekran başında geçti."
         self.today.setText(f"Bugün {today_n} oturum tamamlandı, toplam {fmt_duration(minutes * 60)} odak.{breaks}")
         recent = ctx.store.focus_rows(ts - 7 * 86400, ts + 1)
+        week_lines = [focusstats.planning_line(focusstats.planning_avg_s(recent)),
+                      focusstats.uninterrupted_line(focusstats.uninterrupted_summary(recent))]
+        self.week_stats.setText("Son 7 gün · " + " ".join(x for x in week_lines if x) if any(week_lines) else "")
+        latest_note = ctx.store.latest_reflection(ts - focusstats.RESUME_NOTE_MAX_AGE_S)
+        note = (focusstats.resume_note(latest_note, ts, ctx.store.focus_rows(latest_note["ts"], ts + 1))
+                if latest_note else None)
+        self.resume_label.setText(f"Kaldığın yer: {note}" if note and not f.running else "")
+        self.resume_label.setVisible(bool(note) and not f.running)
         latest = next((r for r in reversed(recent) if r.get("kind") == "focus" and r.get("status") == "completed"), None)
         if latest and (latest.get("purpose") or latest.get("reflection")):
             pieces = []

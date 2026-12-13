@@ -68,11 +68,15 @@ class ToastWindow(QWidget):
             for b in self._pause_buttons:
                 b.setEnabled(True)
 
-    def present(self) -> None:
+    def present(self, pos: tuple[int, int] | None = None) -> None:
+        """`pos`: Odak Köşesi'ne göre hesaplanmış sol-üst konum (T11.1); verilmezse eski sağ alt köşe."""
         self.adjustSize()
-        screen = QGuiApplication.primaryScreen()
-        area = screen.availableGeometry()
-        self.move(area.right() - self.width() - 16, area.bottom() - self.height() - 16)
+        if pos is not None:
+            self.move(int(pos[0]), int(pos[1]))
+        else:
+            screen = QGuiApplication.primaryScreen()
+            area = screen.availableGeometry()
+            self.move(area.right() - self.width() - 16, area.bottom() - self.height() - 16)
         self.show()
         if self._pause_remaining:
             self._pause_timer.start()

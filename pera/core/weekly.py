@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from . import garden
+from . import dayplan, focusstats, garden
 from .clock import day_bounds, fmt_duration
 
 _DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
@@ -51,7 +51,7 @@ def build_weekly_summary(brain, now: dt.datetime) -> str:
         if lo <= row["start_ts"] < hi:
             kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
     killed = brain.kill_count(lo, hi)
-    lines.append(f"Zorunlu kapanış: {forced} kez" + (f"; Pera izinsiz kapatıldı: {killed} kez" if killed else ""))
+    lines.append(f"Zorunlu kapanış: {forced} kez" + (f"; Pera izinsiz kapatıldı: {killed} kez (toplam yaklaşık {max(1, brain.kill_downtime_s(lo, hi) // 60)} dk kapalı kaldı)" if killed else ""))
     lines.append(f"Haftalık hak: {'kullanıldı' if kinds.get('pass') else 'kullanılmadı'}; ek süre: {kinds.get('grace', 0)}; "
                  f"Pera'dan çıkış: {kinds.get('exit', 0)}")
     aware = [r for r in store.reminder_rows(lo, hi) if r["kind"] == "awareness" and r["action"] in ("dismiss", "later")]
@@ -75,6 +75,14 @@ def build_weekly_summary(brain, now: dt.datetime) -> str:
     focus_min = sum(garden.focus_minutes_for_day(store, start + dt.timedelta(days=i)) for i in range(7))
     lines.append("")
     lines.append(f"Odak: {pears} oturum, toplam {fmt_duration(focus_min * 60)}")
+    week_rows = store.focus_rows(lo, hi)
+    plan_line = focusstats.planning_line(focusstats.planning_avg_s(week_rows))
+    run_line = focusstats.uninterrupted_line(focusstats.uninterrupted_summary(week_rows))
+    lines.extend(x for x in (plan_line, run_line) if x)             # yalnızca sayılar; amaç/not metni yok
+    plan_pairs = [(int(c["plan_focus_min"]), garden.focus_minutes_for_day(store, dt.date.fromisoformat(c["day"])))
+                  for c in store.daily_checkins(start.isoformat(), today.isoformat()) if c.get("plan_focus_min")]
+    if (pl := dayplan.weekly_line(plan_pairs)):
+        lines.append(pl)                                            # nötr dil; sınav/teslim adı özete girmez (T8.3, T8.4)
     verified = unverified = 0
     for i in range(7):
         stats = brain.break_stats(start + dt.timedelta(days=i))

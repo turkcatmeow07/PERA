@@ -1,6 +1,6 @@
 import unittest
 
-from pera.mascot.body import PetBody
+from pera.mascot.body import FOOT_RATIO, PetBody
 from pera.mascot.logic import choose_ambient, rest_animation, transition
 from pera.mascot.rails import (Rail, choose_adjacent_rail, find_contact_rail, find_landing_rail,
                                gravity_step, merge_rails, subtract_occluded_segments)
@@ -102,7 +102,7 @@ class BodyTests(unittest.TestCase):
         b = PetBody(SIZE, BOUNDS)
         b.set_rails([Rail(600, 1200, 500)])
         b.begin_drag(900, 300, 0.0)
-        b.drag_to(900, 500 - SIZE * 0.25, 0.5)
+        b.drag_to(900, 500 - SIZE * FOOT_RATIO + b._grab_off[1], 0.5)      # sprite ayakları raya iner (imleç basış noktasında kalır)
         self.assertEqual(b.release(0.6), "land")
         b.begin_drag(900, 100, 1.0)
         b.drag_to(900, 120, 1.5)
@@ -150,7 +150,7 @@ class LogicTests(unittest.TestCase):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1] / "assets" / "pear" / "sprites"
         data = json.loads((root / "manifest.json").read_text(encoding="utf-8"))["anims"]
-        self.assertEqual(len(data), 73)
+        self.assertEqual(len(data), 119)                  # 73 mevcut + 46 yeni (4.16.1, K-24/K-26/K-27)
         for name, meta in data.items():
             path = root / f"{name}.png"
             self.assertTrue(path.is_file(), name)
@@ -158,8 +158,50 @@ class LogicTests(unittest.TestCase):
                 header = fh.read(24)
             self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n", name)
             width, height = struct.unpack(">II", header[16:24])
-            self.assertGreaterEqual(width, 96 * int(meta["frames"]), name)
+            self.assertGreaterEqual(width, int(meta.get("frame_w", 96)) * int(meta["frames"]), name)
             self.assertGreaterEqual(height, 96, name)
+        listed = {p.stem for p in root.glob("*.png")}
+        self.assertEqual(listed - set(data), set(), "manifestte olmayan şerit PNG")
+
+    def test_new_pear_animations_and_props_are_present(self):
+        import json
+        import struct
+        from pathlib import Path
+        pear = Path(__file__).resolve().parents[1] / "assets" / "pear"
+        data = json.loads((pear / "sprites" / "manifest.json").read_text(encoding="utf-8"))["anims"]
+        for name in ("ex_jack", "ex_tuck", "ex_squat", "ex_arms", "ex_bend", "ex_curl", "ex_neck", "drink_water", "calm_breath",
+                     "calm_breath_closed", "working_glasses", "held_body", "held_body_l", "held_body_r", "push_walk_l", "push_walk_r",
+                     "desk_nod", "beckon", "giggle", "proud", "nudge", "excited", "awe", "scared", "cry", "love", "determined",
+                     "impatient", "tired_pant", "laugh", "drink_tea", "eat_simit", "sip_ayran", "crack_seeds", "shiver",
+                     "sulk_back", "sulk_cheeks", "wilt_1", "wilt_2", "wilt_3", "recover_perk", "peek_bottom", "peek_left",
+                     "peek_right", "play_hopscotch_scene", "play_rope_scene"):
+            self.assertIn(name, data)
+        self.assertEqual(data["held_body"]["hold"], [48, 60])                     # gövdeden tutma noktası (09 §2)
+        self.assertEqual({data[n]["frame_w"] for n in ("play_hopscotch_scene", "play_rope_scene")}, {128})
+        self.assertTrue(all("frame_w" not in m for n, m in data.items() if not n.startswith("play_")))
+        self.assertEqual(data["calm_breath"]["frames"], 120)                        # 4 sn al + 6 sn ver, 12 fps
+        props = pear / "props"
+        names = {p.stem for p in props.glob("*.png")}
+        self.assertTrue({"desk_front", "chair_back", "book", "mat", "dust_front", "dust_back", "dust_streak", "sweat", "sparkle",
+                         "dumbbell", "bottle", "mug_steam", "lamp", "tea_set", "simit_0", "ayran_glass", "hopscotch"} <= names)
+        for path in props.glob("*.png"):
+            header = path.read_bytes()[:24]
+            self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n", path.name)
+            width, height = struct.unpack(">II", header[16:24])
+            self.assertGreater(width * height, 0, path.name)
+
+    def test_new_animations_are_not_used_by_ambient_logic_yet(self):
+        """Yeni assetler Tur 9–12'de bağlanır; o zamana kadar mevcut davranış değişmez (bağlam mantığı yeni adı seçmez)."""
+        import json
+        from pera.mascot import logic
+        with open("assets/pear/sprites/manifest.json", encoding="utf-8") as fh:
+            names = set(json.load(fh)["anims"])
+        new = {n for n in names if n.startswith(("ex_", "wilt_", "peek_", "play_", "held_", "sulk_"))}
+        used = {a for c in (self.ctx(), self.ctx(quiet=True), self.ctx(night="due"), self.ctx(focus="focus"), self.ctx(focus="break"),
+                            self.ctx(afk_s=1200), self.ctx(night="pre"), self.ctx(hour=8)) for a in choose_ambient(c).rest}
+        for cue in logic.CUES.values():
+            used |= set(cue)
+        self.assertEqual(used & new, set())
 
     def test_all_animation_names_exist_in_manifest(self):
         import json

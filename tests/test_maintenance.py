@@ -142,7 +142,8 @@ class FakeDialog:
 kind = "portable" if mode == "portable" else "installed"
 ctrl = types.SimpleNamespace(_quitting=False, _dialog_open=False, window=None, trusted=FakeTrusted(),
                              brain=FakeBrain(mode == "locked"),
-                             notify=lambda m: ev.append(["notify"]), quit=lambda: ev.append(["quit"]))
+                             notify=lambda m: ev.append(["notify"]), quit=lambda: ev.append(["quit"]),
+                             require_pin=lambda t: True)
 ctrl.install_info = lambda: maintenance.InstallInfo(kind, r"C:\Pera\unins000.exe" if kind == "installed" else None)
 ctrl.uninstall_block_reason = lambda: app.Controller.uninstall_block_reason(ctrl)
 

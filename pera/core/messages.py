@@ -172,6 +172,20 @@ POOLS: dict[str, list[tuple[str, str]]] = {
         ("Süre doldu", "Güzel bir blok oldu. Mola zamanı."),
         ("Bitti", "{minutes} dakikalık odak kayda geçti."),
     ],
+    "focus_done_move": [          # kısa (bölünmeyen) oturum sonu: son mola aynı zamanda hareket molası
+        ("Odak tamamlandı", "{minutes} dakika çalıştın. Kalk, yürü, su iç; mola senin."),
+        ("Süre doldu", "Bir tur bitti. Ayağa kalkıp birkaç adım atmak için güzel an."),
+        ("Bitti", "{minutes} dakikalık odak kayda geçti. Biraz yürü, bir bardak su al."),
+    ],
+    "move_break": [               # bölünmüş oturumda blok arası hareket molası başlıyor
+        ("Hareket molası", "Kalk, yürü, su iç. Süre durdu; döndüğünde kaldığın yerden devam."),
+        ("Blok bitti", "{minutes} dakika dolu. Birkaç dakika ayaktayken bacaklarını açmak iyi gelir."),
+        ("Ayağa kalk", "Kısa bir yürüyüş, bir bardak su. Sayaç hareket molasında bekliyor."),
+    ],
+    "move_done": [                # hareket molası bitti, yeni blok başladı
+        ("Yeni blok başladı", "{minutes} dakika sürecek. Masana dönebilirsin."),
+        ("Devam", "Hareket molası bitti, sıradaki blok {minutes} dakika."),
+    ],
     "break_done": [
         ("Mola bitti", "Hazırsan yeni bir odak oturumu başlatabilirsin."),
         ("Döndün", "Sıradaki işe geçebiliriz."),

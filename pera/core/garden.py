@@ -10,6 +10,7 @@ from .clock import day_bounds
 from .store import Store
 
 MIN_COUNTED_S = 10 * 60
+FOCUS_KINDS = ("focus", "focus_part")      # focus_part: bölünmüş oturumun son bloktan önceki blokları (yalnızca dakikaya girer, armut vermez)
 
 
 def pears_for_day(store: Store, day: dt.date) -> int:
@@ -25,4 +26,4 @@ def week_pears(store: Store, last_day: dt.date, days: int = 7) -> list[tuple[dt.
 def focus_minutes_for_day(store: Store, day: dt.date) -> int:
     lo, hi = day_bounds(day)
     return sum((r["actual_s"] or 0) for r in store.focus_rows(lo, hi)
-               if r["kind"] == "focus" and r["status"] in ("completed", "stopped")) // 60
+               if r["kind"] in FOCUS_KINDS and r["status"] in ("completed", "stopped")) // 60

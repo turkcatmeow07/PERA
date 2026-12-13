@@ -18,6 +18,7 @@ from typing import Any
 
 from ..logs import get_logger
 from .clock import fmt_hhmm, parse_hhmm
+from .bedcount import DEFAULT_AT as _CD_AT, DEFAULT_MIN as _CD_MIN, ITEMS as _CD_ITEMS, MIN_RANGE as _CD_RANGE
 from .ifthen import clean_rules
 
 log = get_logger("settings")
@@ -69,8 +70,19 @@ DEFAULTS: dict[str, Any] = {
     "corner": {                                   # Odak Köşesi (köşe penceresi); konum = köşe + mesafe
         "enabled": True, "corner": "br", "margin_x": 16, "margin_y": 16, "monitor": None, "size": "auto", "pinned": False,
         "hide_time": False, "fade_idle": True, "sound": True, "quotes": True, "breath": True, "show_parked": 3,
+        "quotes_focus": True, "breath_pattern": "4-6", "night_breath": True,          # odakta söz (K-22); nefes düzeni 4-6 | 4-7-8 (T6.2)
     },
     "ifthen": {"enabled": True, "rules": []},     # "Eğer X ise Y" niyet kuralları (yalnızca yerel)
+    "daytype": {                                  # gün tipine göre plan (T10.1); varsayılan kapalı, 0 = o alan için değişiklik yok
+        "enabled": False,
+        **{f"{k}_{f}": 0 for k in ("weekday", "weekend", "special") for f in ("plan_min", "focus_min", "break_min", "screen_min")},
+    },
+    "games": {"apps": []},                        # oyun süreleri (T10.3): kullanıcının seçtiği exe adları; başlık/URL okunmaz
+    "daily": {"comeback": True},                  # geri dönüş kartı (T8.2): dün aksadıysa sabah tek suçlamasız kart
+    "countdown": {                                # yatış öncesi geri sayım (T8.5): kullanıcının kendi süre/saatleri; varsayılan kapalı
+        **{f"{n}_on": False for n in _CD_ITEMS}, **{f"{n}_mode": "before" for n in _CD_ITEMS},
+        **{f"{n}_min": _CD_MIN[n] for n in _CD_ITEMS}, **{f"{n}_at": _CD_AT[n] for n in _CD_ITEMS},
+    },
     "tracking": {
         "enabled": False,
         "source": "auto",                   # auto | activitywatch | pera
@@ -90,16 +102,24 @@ DEFAULTS: dict[str, Any] = {
         "break_auto_len": True, "walk_after_meal": True, "meal_1": "13:00", "meal_2": "19:00", "walk_delay_min": 15,
         "break_min_lo": 5, "break_min_hi": 15, "break_manual_min": 0,      # mola sınırları (dk); elle değer 0 = otomatik
         "break_plan": {"25": 5, "45": 15, "50": 10, "60": 15, "90": 15},   # odak dk -> mola dk (K-03)
+        "move_break": True, "move_block_min": 30, "move_break_min": 0, "move_light_upto_min": 45,   # oturum modu (K-21); 0 = otomatik (2/5 dk)
+        "move_warn_5": True, "move_warn_1": True, "move_warn_sound": True,                    # hareket molasına son 5 / 1 dk uyarısı (K-40); ses sakin ve kısa
     },
     "awareness": {"enabled": False, "apps": [], "cooldown_min": 30, "night_apps": [], "night_pause_s": 15},
     "guard": {"enabled": True},                   # gözcü: Pera kapatılırsa Windows görevi yeniden başlatır
     "wake": {"enabled": True},                    # uyanış görevi + ikinci kontrol
+    "pet": {"enabled": True, "life": True, "wilt": False, "sulk": True, "culture": True, "peek": True, "desk": True},   # Pear yaşamı (K-27): solma varsayılan KAPALI
     "mascot": {
         "enabled": False, "wander": True, "hide_fullscreen": True, "speed": "normal", "scale": 1.0,
         "x": None, "y": None,
+        "fullscreen_mode": "hide",        # hide | show | games_only (Tur 12); eski `hide_fullscreen` yalnızca eski dosyadan göç için okunur
+        "keep_on_top": True,              # Pear görünürken üstte kalmayı gerektiğinde yeniden uygula (odak çalmaz)
     },
     "startup": {"launch_on_login": True, "start_minimized": True},
-    "ui": {"reduce_motion": False},
+    "security": {"pin_hash": "", "pin_salt": ""},
+    "web": {"enabled": False, "port": 47831, "token": "", "adult_level": "off"},
+    "friends": {"nick": "", "self_id": "", "share_focus": True, "share_tasks": False},
+    "ui": {"reduce_motion": False, "transitions": True, "os_motion_checked": False},   # Hareket: Tam = azaltma kapalı + geçiş açık; Sakin = azaltma açık + geçiş açık; Kapalı = ikisi de kapalı (K-41)
 }
 
 _PROC = re.compile(r"^[a-z0-9][a-z0-9._ \-+]{0,62}$")
@@ -245,13 +265,30 @@ def normalize(raw: Any) -> dict[str, Any]:
     monitor = c.get("monitor")
     d["corner"]["monitor"] = monitor[:120] if isinstance(monitor, str) and monitor.strip() else None
     d["corner"]["size"] = _choice(c.get("size"), ("auto", "mini", "normal"), "auto")
-    for key, default in (("pinned", False), ("hide_time", False), ("fade_idle", True), ("sound", True), ("quotes", True), ("breath", True)):
+    for key, default in (("pinned", False), ("hide_time", False), ("fade_idle", True), ("sound", True), ("quotes", True), ("breath", True), ("quotes_focus", True), ("night_breath", True)):
         d["corner"][key] = _bool(c.get(key), default)
+    d["corner"]["breath_pattern"] = _choice(c.get("breath_pattern"), ("4-6", "4-7-8"), "4-6")
     d["corner"]["show_parked"] = _int(c.get("show_parked"), 0, 5, 3)
 
     i = sect("ifthen")
     d["ifthen"]["enabled"] = _bool(i.get("enabled"), True)
     d["ifthen"]["rules"] = clean_rules(i.get("rules"))
+
+    dtc = sect("daytype")
+    d["daytype"]["enabled"] = _bool(dtc.get("enabled"), False)
+    for kind in ("weekday", "weekend", "special"):
+        for f, hi in (("plan_min", 1440), ("focus_min", 180), ("break_min", 60), ("screen_min", 1440)):
+            d["daytype"][f"{kind}_{f}"] = _int(dtc.get(f"{kind}_{f}"), 0, hi, 0)
+    from . import gamestats
+    d["games"]["apps"] = gamestats.clean_list(sect("games").get("apps") if isinstance(sect("games").get("apps"), list) else [])
+    dl = sect("daily")
+    d["daily"]["comeback"] = _bool(dl.get("comeback"), True)
+    cd = sect("countdown")
+    for n in _CD_ITEMS:
+        d["countdown"][f"{n}_on"] = _bool(cd.get(f"{n}_on"), False)
+        d["countdown"][f"{n}_mode"] = _choice(cd.get(f"{n}_mode"), ("before", "clock"), "before")
+        d["countdown"][f"{n}_min"] = _int(cd.get(f"{n}_min"), _CD_RANGE[0], _CD_RANGE[1], _CD_MIN[n])
+        d["countdown"][f"{n}_at"] = _hhmm(cd.get(f"{n}_at"), _CD_AT[n])
 
     t = sect("tracking")
     d["tracking"]["enabled"] = _bool(t.get("enabled"), False)
@@ -280,6 +317,12 @@ def normalize(raw: Any) -> dict[str, Any]:
     d["focus"]["break_min_lo"], d["focus"]["break_min_hi"] = lo, max(lo, hi)     # alt > üst ise alt esas, üst yükselir
     d["focus"]["break_manual_min"] = _int(f.get("break_manual_min"), 0, 60, 0)
     d["focus"]["break_plan"] = _break_plan(f.get("break_plan"), DEFAULTS["focus"]["break_plan"])
+    d["focus"]["move_break"] = _bool(f.get("move_break"), True)
+    d["focus"]["move_block_min"] = _int(f.get("move_block_min"), 15, 45, 30)
+    d["focus"]["move_break_min"] = _int(f.get("move_break_min"), 0, 10, 0)
+    d["focus"]["move_light_upto_min"] = _int(f.get("move_light_upto_min"), 15, 120, 45)
+    for key in ("move_warn_5", "move_warn_1", "move_warn_sound"):
+        d["focus"][key] = _bool(f.get(key), True)
 
     a = sect("awareness")
     d["awareness"]["enabled"] = _bool(a.get("enabled"), False)
@@ -290,10 +333,17 @@ def normalize(raw: Any) -> dict[str, Any]:
     d["wake"]["enabled"] = _bool(sect("wake").get("enabled"), True)
     d["guard"]["enabled"] = _bool(sect("guard").get("enabled"), True)
 
+    pt = sect("pet")
+    for key, default in (("enabled", True), ("life", True), ("wilt", False), ("sulk", True), ("culture", True), ("peek", True), ("desk", True)):
+        d["pet"][key] = _bool(pt.get(key), default)
+
     m = sect("mascot")
     d["mascot"]["enabled"] = _bool(m.get("enabled"), False)
     d["mascot"]["wander"] = _bool(m.get("wander"), True)
     d["mascot"]["hide_fullscreen"] = _bool(m.get("hide_fullscreen"), True)
+    legacy_mode = "hide" if d["mascot"]["hide_fullscreen"] else "show"            # eski ayar dosyası: aç/kapa -> üç seçenek
+    d["mascot"]["fullscreen_mode"] = _choice(m.get("fullscreen_mode"), ("hide", "show", "games_only"), legacy_mode)
+    d["mascot"]["keep_on_top"] = _bool(m.get("keep_on_top"), True)
     d["mascot"]["speed"] = _choice(m.get("speed"), ("slow", "normal", "fast"), "normal")
     d["mascot"]["scale"] = _float(m.get("scale"), 0.65, 1.5, 1.0)
     for axis in ("x", "y"):
@@ -303,8 +353,28 @@ def normalize(raw: Any) -> dict[str, Any]:
     st = sect("startup")
     d["startup"]["launch_on_login"] = _bool(st.get("launch_on_login"), True)
     d["startup"]["start_minimized"] = _bool(st.get("start_minimized"), True)
+    sec = sect("security")
+    ph, ps = sec.get("pin_hash"), sec.get("pin_salt")
+    hexok = lambda v, n: isinstance(v, str) and len(v) == n and all(c in "0123456789abcdef" for c in v)
+    if hexok(ph, 64) and hexok(ps, 32):
+        d["security"]["pin_hash"], d["security"]["pin_salt"] = ph, ps
+    w = sect("web")
+    d["web"]["enabled"] = _bool(w.get("enabled"), False)
+    d["web"]["port"] = _int(w.get("port"), 1024, 65535, 47831)
+    d["web"]["adult_level"] = _choice(w.get("adult_level"), ("off", "count"), "off")
+    tok = w.get("token")
+    d["web"]["token"] = tok if hexok(tok, 32) else ""
+    fr = sect("friends")
+    nick = fr.get("nick")
+    d["friends"]["nick"] = " ".join(nick.split())[:20] if isinstance(nick, str) else ""
+    sid = fr.get("self_id")
+    d["friends"]["self_id"] = sid if hexok(sid, 8) else ""
+    d["friends"]["share_focus"] = _bool(fr.get("share_focus"), True)
+    d["friends"]["share_tasks"] = _bool(fr.get("share_tasks"), False)
 
     d["ui"]["reduce_motion"] = _bool(sect("ui").get("reduce_motion"), False)
+    d["ui"]["transitions"] = _bool(sect("ui").get("transitions"), True)
+    d["ui"]["os_motion_checked"] = _bool(sect("ui").get("os_motion_checked"), False)
     return d
 
 

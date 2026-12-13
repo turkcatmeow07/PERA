@@ -64,7 +64,7 @@ def build_insights(brain, now: dt.datetime, days: int = 30) -> list[str]:
     ) if x]
     if not lines:
         lines.append(f"Henüz yeterli veri yok: karşılaştırma için her iki grupta en az {MIN_PER_GROUP} sabah gerekir "
-                     f"(şu an {len(checkins)} uyanma kaydın var). Sabahları Günlük sayfasında uyanma hissini işaretle.")
+                     f"(şu an {len(checkins)} uyanma kaydın var). Sabahları Plan sayfasında uyanma hissini işaretle.")
     else:
         lines.append("Bunlar bir bağlantıyı gösterir; neden-sonuç kanıtlamaz. Az veriyle yorum yaparken dikkatli ol.")
     return lines

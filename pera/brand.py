@@ -4,7 +4,7 @@ Adı değiştirmek için yalnızca bu dosyadaki değerleri ve packaging/ altınd
 APP_NAME satırlarını güncellemek yeterlidir.
 """
 APP_NAME = "Pera"
-APP_VERSION = "4.14.0"
+APP_VERSION = "4.27.0"
 APP_ID = "Pera.Companion"            # Windows AppUserModelID
 DATA_DIR_NAME = "Pera"
 LEGACY_DATA_DIR_NAME = "GeceRutini"  # 3.x sürümünün ayar klasörü

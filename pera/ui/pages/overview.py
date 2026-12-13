@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from ...core import usage
 from ...core.clock import day_bounds, fmt_duration, fmt_hhmm, to_epoch
 from ..widgets import DayStrip, Legend, Section, button, divider, hbox, label, vbox, wrap
-from .common import Page
+from .common import Page, page_header
 
 
 class Figure(QWidget):
@@ -31,10 +31,11 @@ class Figure(QWidget):
 
 
 class OverviewPage(Page):
-    title = "Genel bakış"
+    title = "Bugün"
 
     def __init__(self, ctx):
         super().__init__(ctx)
+        self.add(page_header("Bugün", "Şu anki durumun: kapanışa kalan süre, bugünün kullanımı ve bu haftanın özeti."))
         # --- Üst: kapanışa kalan ---
         self.lead = label("Kapanışa kalan", "muted")
         self.big = label("—", "display")
@@ -100,9 +101,17 @@ class OverviewPage(Page):
         self.plan_line.setText(f"Kapanış {fmt_hhmm(info.shutdown)}, en geç {fmt_hhmm(info.latest)}. Uyanış {wake}.")
         focus = ctx.brain.focus
         if focus.running:
-            mins = max(1, int(focus.remaining(to_epoch(now)) // 60))
-            kind = "Odaktasın" if focus.state.kind == "focus" else "Moladasın"
-            self.status.setText(f"{kind}, {mins} dk kaldı.")
+            ts = to_epoch(now)
+            clock = focus.clock(ts)
+            mins = max(1, int(focus.remaining(ts) // 60))
+            if clock is None:
+                kind = "Odaktasın" if focus.state.kind == "focus" else "Moladasın"
+                self.status.setText(f"{kind}, {mins} dk kaldı.")
+            elif clock.in_move:                                         # hareket molası: odak süresi donuk bekliyor
+                self.status.setText(f"Hareket molasındasın, {mins} dk. Odak {max(1, clock.net_remaining_s // 60)} dk'da bekliyor.")
+            else:
+                nxt = f" Hareket molasına {max(1, clock.next_move_in_s // 60)} dk." if clock.next_move_in_s is not None else " Son blok."
+                self.status.setText(f"Odaktasın, {max(1, clock.net_remaining_s // 60)} dk çalışma kaldı.{nxt}")
         elif info.snooze_until:
             self.status.setText(f"Hatırlatmalar {fmt_hhmm(info.snooze_until)} saatine kadar susturuldu.")
         elif info.status == "active":
@@ -151,8 +160,8 @@ class OverviewPage(Page):
                                           to_epoch(dt.datetime.combine(now.date() + dt.timedelta(days=1), dt.time()).astimezone()))
         prev_focus = ctx.store.focus_rows(to_epoch(dt.datetime.combine(prev_start, dt.time()).astimezone()),
                                           to_epoch(dt.datetime.combine(start, dt.time()).astimezone()))
-        focus_now = sum(max(0, int(r.get("actual_s") or 0)) for r in this_focus if r.get("kind") == "focus")
-        focus_prev = sum(max(0, int(r.get("actual_s") or 0)) for r in prev_focus if r.get("kind") == "focus")
+        focus_now = sum(max(0, int(r.get("actual_s") or 0)) for r in this_focus if r.get("kind") in ("focus", "focus_part"))
+        focus_prev = sum(max(0, int(r.get("actual_s") or 0)) for r in prev_focus if r.get("kind") in ("focus", "focus_part"))
         focus_line = f"Odak: {fmt_duration(focus_now)}"
         if focus_prev:
             delta = focus_now - focus_prev

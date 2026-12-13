@@ -20,6 +20,15 @@ _SKIP_CLASSES = {
 
 def monitor_work_areas() -> list[tuple[int, int, int, int]]:
     """Her monitörün çalışma alanı (görev çubuğu hariç): (sol, üst, sağ, alt)."""
+    return _monitor_rects(work=True)
+
+
+def monitor_full_areas() -> list[tuple[int, int, int, int]]:
+    """Her monitörün TAM dikdörtgeni (görev çubuğu dahil): tam ekran uygulamalar bunu kaplar; kenardan bakan Pear buna göre konur."""
+    return _monitor_rects(work=False)
+
+
+def _monitor_rects(work: bool) -> list[tuple[int, int, int, int]]:
     if os.name != "nt":
         return []
     try:
@@ -45,7 +54,7 @@ def monitor_work_areas() -> list[tuple[int, int, int, int]]:
             info = MONITORINFO()
             info.cbSize = ctypes.sizeof(info)
             if user32.GetMonitorInfoW(handle, ctypes.byref(info)):
-                w = info.rcWork
+                w = info.rcWork if work else info.rcMonitor
                 found.append((w.left, w.top, w.right, w.bottom))
             return True
 
@@ -54,6 +63,79 @@ def monitor_work_areas() -> list[tuple[int, int, int, int]]:
     except Exception as exc:  # pragma: no cover - Windows'a özgü
         log.error("monitörler okunamadı (%s)", type(exc).__name__)
         return []
+
+
+def foreground_class() -> str | None:
+    """Ön plandaki pencerenin SINIF adı (başlık ve içerik okunmaz). Windows dışında None."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetClassNameW.restype = ctypes.c_int
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return None
+        buf = ctypes.create_unicode_buffer(128)
+        return buf.value if user32.GetClassNameW(hwnd, buf, 128) else None
+    except Exception:  # pragma: no cover - Windows'a özgü
+        return None
+
+
+def foreground_covers_monitor() -> bool | None:
+    """Ön plan pencere bir monitörün tamamını kaplıyor mu (tam ekran/sınırsız pencere)? Bilinmiyorsa None."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        hwnd = user32.GetForegroundWindow()
+        rect = wintypes.RECT()
+        if not hwnd or not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return None
+        return any(rect.left <= l and rect.top <= t and rect.right >= r and rect.bottom >= b for l, t, r, b in monitor_full_areas())
+    except Exception:  # pragma: no cover - Windows'a özgü
+        return None
+
+
+def window_is_topmost(hwnd: int) -> bool | None:
+    """Pencerenin WS_EX_TOPMOST biçemi var mı? Windows dışında None."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.GetWindowLongW.restype = ctypes.c_long
+        return bool(user32.GetWindowLongW(int(hwnd), -20) & 0x00000008)      # GWL_EXSTYLE, WS_EX_TOPMOST
+    except Exception:  # pragma: no cover - Windows'a özgü
+        return None
+
+
+def set_window_topmost(hwnd: int) -> bool:
+    """Pencereyi odak çalmadan, yerini ve boyutunu değiştirmeden yeniden en üste al (HWND_TOPMOST, NOMOVE|NOSIZE|NOACTIVATE)."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.SetWindowPos.restype = wintypes.BOOL
+        return bool(user32.SetWindowPos(int(hwnd), -1, 0, 0, 0, 0, 0x0013))   # SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE
+    except Exception:  # pragma: no cover - Windows'a özgü
+        return False
 
 
 def floor_rails(areas: list[tuple[int, int, int, int]]) -> list[Rail]:

@@ -174,8 +174,8 @@ class ParkedTests(unittest.TestCase):
 
 
 class SchemaTests(unittest.TestCase):
-    def test_schema_is_7(self):
-        self.assertEqual(SCHEMA_VERSION, 7)
+    def test_schema_is_10(self):
+        self.assertEqual(SCHEMA_VERSION, 10)    # şema 10: plan ve ölçüm (Tur 10); şema 8: odak ölçümleri (Tur 7); şema 9: günlük plan dokunuşları (Tur 8)
 
     def test_v6_database_migrates_with_backup_and_keeps_data(self):
         with tempfile.TemporaryDirectory() as d:
@@ -184,11 +184,16 @@ class SchemaTests(unittest.TestCase):
                 store.task_add("eski iş", 5)
             conn = sqlite3.connect(p)
             conn.execute("DROP TABLE parked")
+            for column in ("start_delay_s", "distract_count", "first_distract_s"):       # şema 8 sütunları da yokmuş gibi (v6 görünümü)
+                conn.execute(f"ALTER TABLE focus_sessions DROP COLUMN {column}")
+            for stmt in ("DROP TABLE deadlines", "ALTER TABLE tasks DROP COLUMN floor_text", "ALTER TABLE daily_checkins DROP COLUMN plan_focus_min",
+                         "DROP TABLE anchors", "ALTER TABLE tasks DROP COLUMN plan_day", "ALTER TABLE daily_checkins DROP COLUMN energy"):
+                conn.execute(stmt)                                                      # şema 9 ve 10 eklentileri de yokmuş gibi
             conn.execute("PRAGMA user_version=6")
             conn.commit()
             conn.close()
             with Store(p) as store:
-                self.assertEqual(store._one("PRAGMA user_version")[0], 7)
+                self.assertEqual(store._one("PRAGMA user_version")[0], SCHEMA_VERSION)
                 self.assertEqual(store.task_list()[0]["text"], "eski iş")
                 self.assertEqual(store.parked_count(), 0)
                 store.parked_add("yeni", 1)
@@ -200,7 +205,7 @@ class CornerSettingsTests(unittest.TestCase):
         c = st.normalize({})["corner"]
         self.assertEqual(c, {"enabled": True, "corner": "br", "margin_x": 16, "margin_y": 16, "monitor": None, "size": "auto",
                              "pinned": False, "hide_time": False, "fade_idle": True, "sound": True, "quotes": True,
-                             "breath": True, "show_parked": 3})
+                             "breath": True, "show_parked": 3, "quotes_focus": True, "breath_pattern": "4-6", "night_breath": True})
 
     def test_validation(self):
         c = st.normalize({"corner": {"corner": "zz", "margin_x": 999, "margin_y": -4, "size": "huge", "monitor": "  ",

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pera.core.store import Store, _SCHEMA_V1, _SCHEMA_V2
+from pera.core.store import SCHEMA_VERSION, Store, _SCHEMA_V1, _SCHEMA_V2
 
 
 class StoreTests(unittest.TestCase):
@@ -106,7 +106,7 @@ class StoreTests(unittest.TestCase):
             with Store(p) as store:
                 tables = {r[0] for r in store._all("SELECT name FROM sqlite_master WHERE type='table'")}
                 self.assertNotIn("protection_reports", tables)
-                self.assertEqual(store._one("PRAGMA user_version")[0], 7)
+                self.assertEqual(store._one("PRAGMA user_version")[0], SCHEMA_VERSION)
                 columns = {r[1] for r in store._all("PRAGMA table_info(focus_sessions)")}
                 self.assertTrue({"purpose", "reflection"}.issubset(columns))
 
@@ -125,7 +125,7 @@ class StoreTests(unittest.TestCase):
             # the database locked on Windows (WinError 32).
             with Store(p) as store:
                 self.assertEqual(store.task_list()[0]["text"], "Eski görev")
-                self.assertEqual(store._one("PRAGMA user_version")[0], 7)
+                self.assertEqual(store._one("PRAGMA user_version")[0], SCHEMA_VERSION)
                 tables = {r[0] for r in store._all("SELECT name FROM sqlite_master WHERE type='table'")}
                 self.assertNotIn("protection_reports", tables)
                 columns = {r[1] for r in store._all("PRAGMA table_info(focus_sessions)")}

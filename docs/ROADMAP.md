@@ -16,7 +16,7 @@
 - Tray tek tıkla mini paneli açmalı; çift tık ana pencereyi açmalı.
 - Kullanıcı başlattığı kapanış önerisi geri sayımını pencereyi X/Esc ile kapatırsa Windows komutu iptal edilmeli. En geç 6 saat sınırındaki son geri sayım gerekçeli gece iptaline tabi kalmalı.
 - Pear animasyon önbelleği 4 sprite ile sınırlandırılır; 12.5 FPS timer kullanılır ve tam ekranda gizleme denenir.
-- 73 animasyon PNG'sinin her biri manifestteki kare sayısı ve 96x96 kare yüksekliğiyle eşleşmeli.
+- 119 animasyon PNG'sinin her biri manifestteki kare sayısı ve 96x96 kare yüksekliğiyle eşleşmeli.
 - Odak oturumu amacı ve isteğe bağlı tek satırlık bitiş notu yerel kayda geçmeli.
 
 ## Windows'ta ilk kabul kontrolü

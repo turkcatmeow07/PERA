@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 NIGHT_KINDS = frozenset({"pre", "due", "late", "nag", "deadline"})
 ALWAYS_KINDS = frozenset({"deadline"})              # susturma ve sessiz kipten etkilenmez
-USER_STARTED = frozenset({"focus_done", "break_done"})  # kullanıcının kendi başlattığı oturumun bildirimi
+USER_STARTED = frozenset({"focus_done", "break_done", "move_break", "move_done"})  # kullanıcının kendi başlattığı oturumun bildirimi
 
 
 @dataclass

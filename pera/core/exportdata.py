@@ -65,7 +65,9 @@ def export_json(store: Store, path: Path, last_day: dt.date, days: int, *, inclu
             **({"uygulamalar": [{"ad": a, "sn": s} for a, s in r.apps]} if include_apps else {}),
         } for r in reports],
         "odak_oturumlari": [{"tur": f["kind"], "baslangic": f["start_ts"], "planlanan_sn": f["planned_s"],
-                              "gerceklesen_sn": f["actual_s"], "durum": f["status"]}
+                              "gerceklesen_sn": f["actual_s"], "durum": f["status"],
+                              "baslama_gecikmesi_sn": f.get("start_delay_s"), "dagildim_sayisi": f.get("distract_count", 0),
+                              "ilk_dagildim_sn": f.get("first_distract_s")}
                              for f in store.focus_rows(lo, hi)],
     }
     if include_reasons:

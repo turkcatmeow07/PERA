@@ -4,12 +4,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from .grab import FRAME as GRAB_FRAME, drag_hint, grab_kind
 from .rails import (Rail, choose_adjacent_rail, find_contact_rail, find_landing_rail, gravity_step)
 
 FOOT_RATIO = 89 / 96
 SUPPORT_GRACE = 0.72
 WALK_BASE = 38.0          # px/s, ölçek 1.0'da
 JUMP_TIME = 0.55
+GOTO_REACH = 260.0           # goto_surface: bu yatay uzaklıktan sıçranır (yalnızca bu hedef için gevşek)
 
 
 @dataclass
@@ -40,7 +42,13 @@ class PetBody:
         self._jump: tuple[float, float, float, float, Rail] | None = None
         self._jump_t = 0.0
         self._drag_hist: list[tuple[float, float, float]] = []
+        self._grab_off = (size / 2.0, size * 0.25)      # basış noktasının pencere içi ofseti (fiziksel px)
+        self.grab_kind = "sap"                           # 'sap' (yaprak+sap) | 'body' (gövde)
+        self._drag_vx = 0.0
+        self._drag_idle = 0.0
         self.landed_hard = False
+        self.extra_rails: list[Rail] = []                # Odak Köşesi gibi Pear'ın taramayla göremediği yüzeyler (source == "corner")
+        self.goto: tuple[Rail, int] | None = None        # goto_surface hedefi: (yüzey, iniş x)
 
     # ---- yardımcılar ---------------------------------------------------------------
     @property
@@ -76,8 +84,8 @@ class PetBody:
 
     # ---- raylar güncellendiğinde --------------------------------------------------------
     def set_rails(self, rails: list[Rail]) -> None:
-        self.rails = list(rails)
-        if self.state in ("rest", "walk") and self.rail:
+        self.rails = [r for r in rails if r.source != "corner"] + self.extra_rails
+        if self.state in ("rest", "walk") and self.rail and self.rail.source != "corner":
             match = find_contact_rail(self.rails, foot_y=self.foot, center_x=self.cx, sprite_width=self.size,
                                       above_tolerance=40, below_tolerance=40)
             if match:
@@ -88,22 +96,83 @@ class PetBody:
         if self.state == "rest" and not self.rail:
             self.begin_fall()
 
+    # ---- ek yüzeyler ve hedefe gitme (Tur 11, T11.5) ----------------------------------------------------
+    def set_extra_rails(self, extra: list[Rail]) -> None:
+        """Odak Köşesi yüzeyini verir (tarama beklemeden). Pear o yüzeydeyse widget oynayınca `surface_follow` karar verir:
+        `stay` yerinde, `slide` birlikte taşınır, `drop` doğal düşüş. Mevcut ray toleransı değişmez; bu yüzey için ayrı kural."""
+        from ..core import corner as geo
+        prev = self.rail if (self.rail is not None and self.rail.source == "corner") else None
+        self.extra_rails = list(extra)
+        self.rails = [r for r in self.rails if r.source != "corner"] + self.extra_rails
+        if self.goto is not None and not self.extra_rails:
+            self.goto = None
+        if prev is None or self.state not in ("rest", "walk"):
+            return
+        new = self.extra_rails[0] if self.extra_rails else None
+        decision = geo.surface_follow(prev, new, bounds=self.bounds)
+        if decision == "drop":
+            self.begin_fall()
+            return
+        if decision == "slide":
+            self.cx += new.left - prev.left
+        self.rail, self.foot = new, float(new.y)
+        self._clamp_rail_x()
+
+    def goto_surface(self, rail: Rail, x: float) -> None:
+        """Pear yürüyüp zıplayarak verilen yüzeye çıkar. Dikey sıçrama sınırı yalnızca bu hedef için gevşer; rastgele dolaşma açılmaz."""
+        self.goto = (rail, int(x))
+
+    def _goto_step(self) -> Frame | None:
+        """Yerdeyken (rest) hedefe doğru bir adım: önce yatayda yaklaş, sonra zıpla. Hedef yüzeydeyse sonlanır."""
+        assert self.goto is not None and self.rail is not None
+        target, x = self.goto
+        if self.rail.source == "corner":
+            self.goto = None
+            return None
+        half = self.size / 2
+        land = max(target.left + half + 4, min(target.right - half - 4, x)) if target.width > self.size + 8 else (target.left + target.right) / 2
+        if abs(self.cx - land) > GOTO_REACH:                 # sıçrama menzilinin içine kadar yürü
+            lo, hi = self.rail.left + half + 4, self.rail.right - half - 4
+            side = -1 if self.cx > land else 1
+            wx = land - side * GOTO_REACH * 0.7
+            wx = (self.rail.left + self.rail.right) / 2 if hi < lo else max(lo, min(hi, wx))
+            if abs(self.cx - wx) > 8:
+                self.target_x = wx
+                self.facing = 1 if wx > self.cx else -1
+                self.state = "walk"
+                return self.frame("walk")
+        self.goto = None
+        self._start_jump(target, int(land))
+        return self.frame("jump_air")
+
     # ---- olaylar ---------------------------------------------------------------------------
     def begin_fall(self, vx: float = 0.0) -> None:
         self.state, self.rail, self.vy, self.vx = "fall", None, 0.0, vx
         self.target_x = None
 
     def begin_drag(self, px: float, py: float, now: float) -> None:
+        """Basış noktası pencere içi ofset olarak saklanır: sürüklerken sprite = imleç − ofset (imleç tuttuğun noktada kalır,
+        sıçrama yok). Nokta yaprak+sap bölgesindeyse saptan, değilse gövdeden tutma (`grab_kind`)."""
         self.state, self.rail = "drag", None
+        off_x = max(0.0, min(float(self.size), px - (self.cx - self.size / 2)))
+        off_y = max(0.0, min(float(self.size), py - self.top))
+        self._grab_off = (off_x, off_y)
+        self.grab_kind = grab_kind(off_x / self.size * GRAB_FRAME, off_y / self.size * GRAB_FRAME)
         self._drag_hist = [(now, px, py)]
+        self._drag_vx, self._drag_idle = 0.0, 0.0
         self.vx = self.vy = 0.0
 
     def drag_to(self, px: float, py: float, now: float) -> None:
-        """px, py: işaretçinin ekran konumu; Pera işaretçiye göre ortalanır."""
-        self.cx, self.foot = px, py + self.size * 0.25
+        """px, py: işaretçinin ekran konumu; sprite, basış ofseti korunarak işaretçiyle birlikte taşınır."""
+        off_x, off_y = self._grab_off
+        self.cx = px - off_x + self.size / 2
+        self.foot = (py - off_y) + self.size * FOOT_RATIO
         self._clamp_x()
         self._drag_hist.append((now, px, py))
         self._drag_hist = [h for h in self._drag_hist if now - h[0] <= 0.12]
+        first, last = self._drag_hist[0], self._drag_hist[-1]
+        self._drag_vx = (last[1] - first[1]) / (last[0] - first[0]) if last[0] > first[0] else 0.0
+        self._drag_idle = 0.0
 
     def release(self, now: float) -> str:
         """Bırakma: ayaklar yüzeye yakınsa konar, değilse savrulup düşer. 'land' | 'throw'."""
@@ -127,7 +196,9 @@ class PetBody:
         if self.state == "fall":
             return self._fall(dt)
         if self.state == "drag":
-            return self.frame("dragged")
+            self._drag_idle += dt
+            vx = self._drag_vx if self._drag_idle < 0.15 else 0.0       # fare durduysa eğik kare bırakılır
+            return self.frame(drag_hint(self.grab_kind, vx, self.size))
         if self.state == "jump":
             return self._jumping(dt)
         if self.rail is None:
@@ -141,6 +212,10 @@ class PetBody:
                 return self._fall(dt)
         if self.state == "walk":
             return self._walk(dt, speed)
+        if self.goto is not None and self.state == "rest":
+            frame = self._goto_step()
+            if frame is not None:
+                return frame
         self._rest_left -= dt
         if self._rest_left <= 0 and wander and not reduced_motion and speed > 0:
             self._choose_action()

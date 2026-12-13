@@ -84,7 +84,7 @@ class TrayPanel(QWidget):
         day_start, _ = day_bounds(now.date())
         brain = getattr(c, "brain", None)
         limit = brain.daily_task_limit(now) if brain is not None else tasklist.TODAY_LIMIT     # zor günde tek küçük hedef
-        tasks = tasklist.plan_day(c.store.task_list(day_start), limit).today_open
+        tasks = tasklist.plan_day(c.store.task_list(day_start, now.date().isoformat()), limit).today_open
         self.empty.setVisible(not tasks)
         for task in tasks:
             cb = QCheckBox(task["text"])

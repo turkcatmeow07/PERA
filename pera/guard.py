@@ -1,6 +1,6 @@
 """Gözcü: Pera kapatılırsa (ör. Görev Yöneticisi) Windows Görev Zamanlayıcı onu yeniden başlatır.
 
-Ayrı bir bekçi süreci yoktur: "Pera Guard" görevi her 5 dakikada bir `Pera.exe --guard` çalıştırır.
+Ayrı bir bekçi süreci yoktur: "Pera Guard" görevi her dakika `Pera.exe --guard` çalıştırır.
 Pera zaten açıksa tek-örnek kilidi yüzünden hemen çıkar; kapalıysa başlatır. Tepsiden gerekçeyle
 çıkıldığında Pera bir "meşru çıkış" işareti bırakır ve gözcü aynı oturumda onu yeniden açmaz.
 Bu bir güvenlik sınırı değildir: Görev Zamanlayıcı'dan görevi silmek mümkündür.
@@ -13,7 +13,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 GUARD_TASK_NAME = "Pera Guard"
-GUARD_INTERVAL_MIN = 5
+GUARD_INTERVAL_MIN = 1
 LEGIT_EXIT_FILE = "legit_exit.json"
 LEGIT_EXIT_MAX_AGE_S = 12 * 3600
 
@@ -110,10 +110,17 @@ def must_ignore_legit_exit(settings, now: dt.datetime, minutes: int = 15) -> boo
     return night.latest_shutdown - dt.timedelta(minutes=minutes) <= now < night.wake
 
 
-def sync_plan(frozen: bool, enabled: bool, exists: bool, stored_exe: str | None, exe: str) -> str:
-    """Açılışta görevin ne yapılacağı: 'install', 'remove' ya da 'none'."""
+def stored_key(exe: str, interval_min: int = GUARD_INTERVAL_MIN) -> str:
+    """Kurulu görevin kimliği: exe yolu + aralık. Aralık değişince görev yeniden kurulur."""
+    return f"{exe}|{int(interval_min)}"
+
+
+def sync_plan(frozen: bool, enabled: bool, exists: bool, stored_exe: str | None, exe: str,
+              interval_min: int = GUARD_INTERVAL_MIN) -> str:
+    """Açılışta görevin ne yapılacağı: 'install', 'remove' ya da 'none'.
+    `stored_exe` eski sürümlerde yalnızca yol, yenilerde `yol|aralık` olabilir; aralık farklıysa yeniden kurulur."""
     if not frozen:
         return "none"                       # geliştirme ortamında görev kurulmaz
     if enabled:
-        return "install" if (not exists or stored_exe != exe) else "none"
+        return "install" if (not exists or stored_exe != stored_key(exe, interval_min)) else "none"
     return "remove" if exists else "none"

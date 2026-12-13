@@ -5,8 +5,11 @@ import datetime as dt
 from ...core import usage
 from ...core.categories import display_name
 from ...core.clock import day_bounds, fmt_duration, fmt_hhmm, from_epoch, to_epoch
-from ..widgets import AppBars, BarChart, DayStrip, Legend, Section, Segmented, button, label, vbox
-from .common import Page
+from ..widgets import AppBars, BarChart, DayStrip, Legend, Section, Segmented, TabHost, button, label, vbox
+from .common import Page, page_header
+from .history_extras import HistoryExtras
+
+TABS = ["Kullanım", "Gün dokusu ve raporlar"]
 
 _AW_TEXT = {
     "disabled": "Kullanılmıyor", "ok": "Bağlı", "unreachable": "Ulaşılamıyor", "timeout": "Zaman aşımı",
@@ -17,14 +20,19 @@ _MODE_TEXT = {"off": "Takip kapalı", "aw": "ActivityWatch", "pera": "Pera takip
               "none": "Veri toplanmıyor (yalnızca ActivityWatch seçili)"}
 
 
-class UsagePage(Page):
-    title = "Kullanım"
+class UsagePage(HistoryExtras, Page):
+    title = "Geçmiş"
 
     def __init__(self, ctx):
         super().__init__(ctx)
+        self._target = None                      # sekme panellerine yönlendirme (`add`)
+        self.add(page_header("Geçmiş", "Bilgisayarı ne kadar ve nasıl kullandığın; gün dokusu, etki raporu, oyun süreleri ve haftalık kart."))
+        self.tabs = TabHost(TABS)
+        self.add(self.tabs)
+        self._target = self.tabs.panel(0)
         self.range = Segmented(["Bugün", "Dün", "Son 7 gün"], 0)
         self.range.changed.connect(lambda _i: self.refresh(True))
-        self.add(vbox(label("Kullanım", "h1"), self.range, spacing=12))
+        self.add(self.range)
         self.disabled_note = label("Takip kapalı. Ayarlar sayfasından açabilirsin.", "muted", wrap=True)
         self.add(self.disabled_note)
         self.summary = label("", "muted", wrap=True)
@@ -52,14 +60,33 @@ class UsagePage(Page):
         sec4.add(self.gaps)
         sec4.add(button("Kaynak ayarlarını aç", "ghost", lambda: ctx.controller.go("settings")))
         self.add(sec4)
+        self._target = self.tabs.panel(1)
+        self._build_texture(ctx)
+        self._build_effects(ctx)
+        self._build_games(ctx)
+        self._build_card(ctx)
+        self._target = None
+        self.tabs.changed.connect(lambda _i: self.refresh(True))
         self.finish()
         self._last = 0.0
+
+    def add(self, item) -> None:
+        if getattr(self, "_target", None) is not None:
+            self._target.add(item)
+        else:
+            super().add(item)
+
+    def open_tab(self, name: str) -> bool:
+        return self.tabs.select_name(name)
 
     def refresh(self, force: bool = False) -> None:
         import time
         if not force and time.monotonic() - self._last < 15:
             return
         self._last = time.monotonic()
+        if self.tabs.index() == 1:
+            self._extras_refresh()
+            return
         ctx = self.ctx
         enabled = ctx.settings.get("tracking", "enabled")
         for w in (self.sec_chart, self.sec_strip, self.sec_apps):
