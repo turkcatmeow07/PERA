@@ -49,7 +49,11 @@ def day_bounds(day: dt.date, tz: dt.tzinfo | None = None) -> tuple[int, int]:
     start = dt.datetime.combine(day, dt.time())
     end = dt.datetime.combine(day + dt.timedelta(days=1), dt.time())
     if tz is None:
-        start, end = start.astimezone(), end.astimezone()
+        try:
+            start, end = start.astimezone(), end.astimezone()
+        except (OSError, OverflowError):
+            local_tz = dt.datetime.now().astimezone().tzinfo
+            start, end = start.replace(tzinfo=local_tz), end.replace(tzinfo=local_tz)
     else:
         start, end = start.replace(tzinfo=tz), end.replace(tzinfo=tz)
     return int(start.timestamp()), int(end.timestamp())
