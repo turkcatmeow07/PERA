@@ -4,6 +4,14 @@
 
 Önceki adı Gece Rutini / Pear (3.x). Eski ayarlar ilk açılışta güvenle içe aktarılır.
 
+## Hakkında ve sürümler
+
+- Proje hakkında: [ABOUT.md](ABOUT.md)
+- Güncel sürüm: [Pera v4.27.0](releases/Pera-v4.27.0.md)
+- Önceki değişiklikler: [CHANGELOG.md](CHANGELOG.md)
+
+Resmî hedef Windows 64-bit masaüstüdür. Linux ve macOS için yayımlanmış ya da desteklenen bir paket yoktur; bazı temel bölümler bu sistemlerde çalışabilse de Windows'a özgü izleme ve sistem entegrasyonları kullanılamaz ve uçtan uca doğrulanmamıştır. En son CI derlemesi Windows Server 2025 x64 üzerinde başarıyla üretildi; bu, Windows 10/11 masaüstünde ayrıca son kullanıcı testi yapıldığı anlamına gelmez.
+
 ## Windows'ta EXE oluşturma
 
 1. ZIP dosyasını tek bir klasöre tamamen çıkart.
