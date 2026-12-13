@@ -23,6 +23,10 @@ MAX_BODY = 256
 PATH = "/v1/cat"
 
 
+class _LoopbackHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+
+
 def _handler(token: str, on_cat: Callable[[str], None]):
     class Handler(BaseHTTPRequestHandler):
         server_version = "Pera"
@@ -83,7 +87,7 @@ class WebBridge:
         if self._server is not None:
             return True
         try:
-            server = ThreadingHTTPServer((BIND, self.port), _handler(self.token, self.on_cat))
+            server = _LoopbackHTTPServer((BIND, self.port), _handler(self.token, self.on_cat))
         except OSError as exc:
             log.error("tarayıcı köprüsü başlatılamadı (%s)", type(exc).__name__)
             return False

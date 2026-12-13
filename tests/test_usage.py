@@ -15,6 +15,12 @@ class UsageTests(unittest.TestCase):
         self.s = Store(":memory:")
         self.addCleanup(self.s.close)
 
+    def test_day_bounds_contain_early_epoch_timestamp(self):
+        timestamp = 1000
+        lo, hi = day_bounds(dt.datetime.fromtimestamp(timestamp).date())
+        self.assertLessEqual(lo, timestamp)
+        self.assertLess(timestamp, hi)
+
     def test_uptime_active_idle_are_separate(self):
         self.s.add_pc_on(LO + 8 * H, LO + 12 * H)
         self.s.add_activity("pera", "active", "code.exe", LO + 8 * H, LO + 10 * H)
